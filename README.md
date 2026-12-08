@@ -5,16 +5,23 @@ English · [简体中文](READMEzhcn.md) · [繁體中文](READMEzhtw.md)
 A Application for plugin loading to Minecraft 1.8.9 (Badlion Optifine & Lunar Optifine)
 
 Application screenshots :
+
 <img width="1182" height="762" alt="784042c93e2ff2123bd23be8b54d0034" src="https://github.com/user-attachments/assets/9defb444-bc22-47bd-a11a-80cc23d4262b" />
 <img width="1182" height="762" alt="ebbe893f897ab0ec0598829cdb4dd076" src="https://github.com/user-attachments/assets/ec528b78-46f3-42d8-a3a7-07441e5f9d9d" />
 
 [Download the latest version](https://github.com/GuangDongPerson/bridgetap-launcher/releases/latest) · [All releases](https://github.com/GuangDongPerson/bridgetap-launcher/releases) · [Changelog](CHANGELOG.md) · [Report bugs](https://github.com/GuangDongPerson/bridgetap-launcher/issues)
 
 # For Bridgetap Plugin
+
 - Since Bridgetap Launcher v2.0.0, the Bridgetap will exist within the software as a plugin.                                                                                                 
 - The software will be renamed in the near future.                                                                                                 
 - The Bridgetap plugin will be released in a separate repo, where all future update notes will be posted.                                                                                                 
 **Bridgetap Plugin v1.0.0** developed baseed on [sgggnnn/bridgetap](https://github.com/sgggnnn/bridgetap) 1.9.0, has all the HUD and Bridge Tracking features of this version
+
+# For Plugin designing
+
+- If you wish to develop a plugin that can be loaded by the launcher, please follow this [Specification(Click to navigate)](https://github.com/GuangDongPerson/btl-plugins_store/blob/main/PLUGIN-SPEC.md)
+- These specifications may be updated at any time; please refer to the latest version.
 
 ## Requirements
 
