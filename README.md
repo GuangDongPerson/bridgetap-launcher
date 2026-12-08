@@ -2,7 +2,7 @@
 
 English · [简体中文](READMEzhcn.md) · [繁體中文](READMEzhtw.md)
 
-A Application for plugin loading to Minecraft 1.8.9 (Badlion Optifine & Lunar Optifine)
+A Application for plugin loading to **Minecraft 1.8.9** (*Badlion Optifine & Lunar Optifine*)
 
 Application screenshots :
 
