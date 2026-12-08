@@ -2,23 +2,38 @@
 
 [English](README.md) · [简体中文](READMEzhcn.md) · 繁體中文
 
-一個適用於 *Minecraft 1.8.9 ( blc \& lc )* 的搭路資訊即時檢視器
+一款為 **Minecraft 1.8.9**（*Badlion Optifine* 和 *Lunar Optifine*）設計的插件載入應用程式。
 
-遊戲實例截圖 (如圖左上角)：
+軟體實例截圖：
 
-<img width="2297" height="1247" alt="example" src="https://github.com/user-attachments/assets/ae56d920-d7e5-448b-8ef1-f288d806168e" />
+<img width="1182" height="762" alt="55cb80f8-be0c-4c5f-ab4c-5dcf8e4a4bba" src="https://github.com/user-attachments/assets/b2b26763-d54f-407d-b2f6-660dcce06f13" />
+<img width="1182" height="762" alt="3911b37a-1126-4ed1-b9b6-23d14f74e7a8" src="https://github.com/user-attachments/assets/41f22bcf-53e6-414e-bd8f-bffd13c45b43" />
 
 [下載最新版本](https://github.com/GuangDongPerson/bridgetap-launcher/releases/latest) · [所有版本](https://github.com/GuangDongPerson/bridgetap-launcher/releases) · [更新日誌](CHANGE.md) · [報告問題](https://github.com/GuangDongPerson/bridgetap-launcher/issues)
 
-**1.1.0** 基於 [sgggnnn/bridgetap](https://github.com/sgggnnn/bridgetap) 1.9.0開發，具有該版本的所有HUD和搭路判定特性
+# 關於 Bridgetap 插件
+
+- 從 Bridgetap Launcher v2.0.0 版本開始，Bridgetap 將以插件形式整合在軟體中。                  
+- 該軟體在不久的將來會更名。                              
+- Bridgetap 外掛程式將發佈在獨立的倉庫中，後續所有的更新說明也將在此發布。                       
+- **Bridgetap 插件 v1.0.0** 基於 [sgggnnn/bridgetap](https://github.com/sgggnnn/bridgetap) 1.9.0開發，具有該版本的所有HUD和搭路判定特性                         
+
+# 關於插件開發
+
+- 如果您希望開發一款可由啟動器載入的插件，請遵循此 [規格（點擊跳轉）](https://github.com/GuangDongPerson/btl-plugins_store/blob/main/PLUGIN-SPEC.md)           
+- 本規格可能隨時更新，請以最新版本為準。                     
+
+## 環境要求
+
+- Windows 10 / 11，x64 架構
 
 ## 安裝
 
-1.開啟 [版本1.1.0](https://github.com/GuangDongPerson/bridgetap-launcher/releases/tag/v1.1.0)。                                                                                                                                                                                                                              
-2. 使用 **Java 8** 或更高版本啟動 *Badlion/Lunar Client*。
-3.等待啟動器偵測到遊戲進程。                                                                                                                                                                                      
-5. 點選「開始啟動」按鈕或等待啟動器自動啟動（需要在設定中啟用「自動啟動」）                                                                                                                                  
-5.在遊戲聊天框內執行 /bt 來確認啟動生效。                                                                                                                                  
+1.開啟 [版本2.0.0](https://github.com/GuangDongPerson/bridgetap-launcher/releases/tag/v2.0.0)。                                                                  
+2. 使用 **Java 8** 或更高版本啟動 *Badlion/Lunar Client*。                                          
+3.等待啟動器偵測到遊戲進程。                                                                                                                                                                  
+4. 點選「開始啟動」按鈕或等待啟動器自動啟動（需要在設定中啟用「自動啟動」）                                                                                                                           
+5.在遊戲聊天框內執行 /plg(需要chat-c​​ommand插件被成功載入) 來確認啟動生效。                                                                                                                                  
 6.開始搭橋吧！**:D**
 
 ## 特點
@@ -28,16 +43,19 @@
 * **搭路檢測**：3-tick 1.0 Flat，4-tick 1.05 Flat, 5-tick 1.1 Flat , 6-tick 1.15 Flat , 5b Late \& 6b Late ,hold speed\&tap speed
 * **島嶼測量**：當記錄包含所需數據時，平台邊緣之間的間隙及其高度差。
 
-## 建構
+## 建置
 
-````bash
-npm install # 只安裝 Electron 和 Electron-builder
-npm run fonts # 取得 MiSans 字體碎片（第一次運作需要，需要網路）
-npm start # 從原始碼執行
-npm run dist # package → dist/BridgeTap-Injector-1.1.0.exe
-````
+```bash
+cd BridgeTap-Launcher-Rust
+cargo build --release                    # -> target/release/bridgetap-launcher.exe
+python scripts/make-portable.py          # -> dist/BridgeTap-Launcher-<版本>.exe（含 .sha256）
+```
 
-`npm run dist` 首先檢查字體是否完整；如果缺少任何一個，它會直接失敗，而不是產生沒有字體的建置。
+打包是一次目錄複製而不是安裝程式：exe、`WebView2Loader.dll` 與 `vendor/launcher/` 一起走，
+`dist/` 裡是成品目錄加一個 zip。建置裡不再有 Node、Electron 或 `npm install`。
+
+`vendor/launcher/` 是隨倉庫提交的，所以建置只需要這一個倉庫。那些檔案本來就是二進位——它們是
+隨包分發的載荷，不是建置產物。
 
 ## 字體：為什麼它們不隨倉庫分發
 
@@ -47,7 +65,6 @@ npm run dist # package → dist/BridgeTap-Injector-1.1.0.exe
 所以：
 
 * 倉庫**只宣告**`src/renderer/styles/fonts.css`（56個`@font-face`規則+ unicode-range）和`src/renderer/assets/fonts/MiSans-license.txt`；字型檔案本身不存在。
-* 在建置之前，執行「npm run fonts」以從 npm 套件「misans@5.0.0」取得分片，路徑與「fonts.css」中的路徑相同。
 * 將它們打包進 exe 中是**嵌入式使用**，協議明確允許（常見問題解答：「可以用作嵌入式字體」），前提是軟體中註明了 MiSans ，在軟體「關於」頁的底部有標註。
 
 ## 接下來需要改進的
@@ -63,7 +80,7 @@ npm run dist # package → dist/BridgeTap-Injector-1.1.0.exe
 
 應用程式本身：GPL-3.0，請參閱 [LICENSE](LICENSE)。
 
-應用附帶的第三方元件（Electron、ASM、MiSans）及其授權文字列在儲存庫根目錄的「THIRD-PARTY.md」；全文位於「licenses/」中。
+應用附帶的第三方元件（Webview2、ASM、MiSans）及其授權文字列在儲存庫根目錄的 [THIRD-PARTY.md](THIRD-PARTY.md)；全文位於「licenses/」中。
 
 UI字體MiSans：版權所有（c）北京小米行動軟體有限公司，根據「MiSans字體知識產權授權協議」分發，僅以嵌入形式隨工件一起提供，未對字形進行任何修改。完整協議和使用邊界位於“src/renderer/assets/fonts/MiSans-license.txt”中。
 
@@ -76,7 +93,3 @@ UI字體MiSans：版權所有（c）北京小米行動軟體有限公司，根�
 在社群第一次看到這個模組的時候很驚艷，從前我們這些搭路玩家每次要看coordi(mm)都要看回放，一個一個調位置。但是原模組最開始僅支援fabric(後來加入了對forge客戶端的支援)。我就在想能不能藉助現在的ai發展，vibe coding 二改一個支援Badlion和Lunar Client的版本出來。從2026年11月09日晚上開始了研究，發現可行之後我就一發不可收拾：(本人為大一學生)一下課回到宿舍就開始乾項目，從最開始的搭路數據繪製，遊戲方法hook 一直到精美的外置啟動器ui，以及各種bug修復和優化。前前後後總共花了約一個星期(截止至2026年11月17日)，原本想美美開肝原神7.2新地圖的，都沒怎麼玩。
 
 現在插件目前達到了可用的水平，但還是有些小問題需要改進，各位可以留下寶貴的意見，不過在這之前我得先休息一星期了，上週狂肝這個項目導致我都沒怎麼好好睡覺。 。 。
-
-附件：Token用量
-
-<img width="2560" height="1440" alt="tokens" src="https://github.com/user-attachments/assets/64dc2116-7d88-4b07-a7d4-a6388a6a1e64" />
