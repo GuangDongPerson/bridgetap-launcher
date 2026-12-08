@@ -15,7 +15,8 @@ Application screenshots :
 
 - Since Bridgetap Launcher v2.0.0, the Bridgetap will exist within the software as a plugin.                                                                                                 
 - The software will be renamed in the near future.                                                                                                 
-- The Bridgetap plugin will be released in a separate repo, where all future update notes will be posted.                                                                                       - **Bridgetap Plugin v1.0.0** developed baseed on [sgggnnn/bridgetap](https://github.com/sgggnnn/bridgetap) 1.9.0, has all the HUD and Bridge Tracking features of this version
+- The Bridgetap plugin will be released in a separate repo, where all future update notes will be posted.
+- **Bridgetap Plugin v1.0.0** developed baseed on [sgggnnn/bridgetap](https://github.com/sgggnnn/bridgetap) 1.9.0, has all the HUD and Bridge Tracking features of this version
 
 # For Plugin designing
 
