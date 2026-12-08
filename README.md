@@ -2,23 +2,31 @@
 
 English · [简体中文](READMEzhcn.md) · [繁體中文](READMEzhtw.md)
 
-A Plugin for bridging jumps coordinate viewing to bridgers with *Minecraft 1.8.9 (blc & lc)*  
-In-game screenshot (see top-left corner):
+A Application for plugin loading to Minecraft 1.8.9 (Badlion Optifine & Lunar Optifine)
 
-<img width="2297" height="1247" alt="example" src="https://github.com/user-attachments/assets/0fb76ffb-70e2-48e3-8433-36fa6220d86b" />
-
+Application screenshots :
+<img width="1182" height="762" alt="784042c93e2ff2123bd23be8b54d0034" src="https://github.com/user-attachments/assets/9defb444-bc22-47bd-a11a-80cc23d4262b" />
+<img width="1182" height="762" alt="ebbe893f897ab0ec0598829cdb4dd076" src="https://github.com/user-attachments/assets/ec528b78-46f3-42d8-a3a7-07441e5f9d9d" />
 
 [Download the latest version](https://github.com/GuangDongPerson/bridgetap-launcher/releases/latest) · [All releases](https://github.com/GuangDongPerson/bridgetap-launcher/releases) · [Changelog](CHANGELOG.md) · [Report bugs](https://github.com/GuangDongPerson/bridgetap-launcher/issues)
 
-**1.1.0** developed baseed on [sgggnnn/bridgetap](https://github.com/sgggnnn/bridgetap) 1.9.0, has all the HUD and Bridge Tracking features of this version
+# For Bridgetap Plugin
+- Since Bridgetap Launcher v2.0.0, the Bridgetap will exist within the software as a plugin.                                                                                                 
+- The software will be renamed in the near future.                                                                                                 
+- The Bridgetap plugin will be released in a separate repo, where all future update notes will be posted.                                                                                                 
+**Bridgetap Plugin v1.0.0** developed baseed on [sgggnnn/bridgetap](https://github.com/sgggnnn/bridgetap) 1.9.0, has all the HUD and Bridge Tracking features of this version
+
+## Requirements
+
+- Windows 10 / 11, x64
 
 ## Installation
 
-1. Open [release 1.1.0](https://github.com/GuangDongPerson/bridgetap-launcher/releases/tag/v1.1.0).
+1. Open [release 2.0.0](https://github.com/GuangDongPerson/bridgetap-launcher/releases/tag/v2.0.0).
 2. Launch *Badlion/Lunar Client* with **Java 8** or later.
 3. Wait for the launcher to detect the game process.
-4. Click the "launch" button or Wait for the launcher to  launch automatically (if "Auto-launch" is enabled in settings)
-5. Do /bt in game process to make sure the launch takes effect.
+4. Click the "launch" button or Wait for the launcher to launch automatically (if "Auto-launch" is enabled in settings)
+5. Do /plg (need the chat-command plugin loaded) in game process to make sure the plugins loading takes effect.
 6. Enjoy. **:D**
 
 ## Features
@@ -27,16 +35,20 @@ In-game screenshot (see top-left corner):
 - **Opening detection**: 3-tick 1.0 Flat，4-tick 1.05 Flat, 5-tick 1.1 Flat , 6-tick 1.15 Flat , 5b Late & 6b Late ,hold speed&tap speed
 - **Bridge measurements**: the gap between platform edges and their height difference, when the recording contains the required data.
 
-## Development
+## Build
 
 ```bash
-npm install          # only installs electron and electron-builder 
-npm run fonts        # fetch the MiSans font shards (required on first run, needs network) 
-npm start            # run from source
-npm run dist         # package → dist/BridgeTap- launcher-1.1.0.exe 
+cd BridgeTap-Launcher-Rust
+cargo build --release                    # -> target/release/bridgetap-launcher.exe
+python scripts/make-portable.py          # -> dist/BridgeTap-Launcher-<version>.exe (+ .sha256)
 ```
 
-`npm run dist` first checks that the fonts are complete; if any are missing it fails outright instead of producing a build without fonts.
+Packaging is a folder copy, not an installer: the exe, `WebView2Loader.dll` and `vendor/launcher/`
+travel together and `dist/` holds the finished folder plus a zip. There is no Node, no Electron and no
+`npm install` anywhere in the build any more.
+
+`vendor/launcher/` is checked in, so a build needs nothing but this repository. Those files are
+binaries by design — they are the shipped payload, not build output.
 
 ## Fonts: why they are not distributed with the repository
 
@@ -61,7 +73,7 @@ Maintained at [GuangDongPerson/bridgetap-launcher](https://github.com/GuangDongP
 
 The application itself: GPL-3.0, see [LICENSE](LICENSE).
 
-Third-party components shipped with the artifacts (Electron, ASM, MiSans) and their license texts are listed in `THIRD-PARTY.md` at the repository root; the full texts live in `licenses/`.
+Third-party components shipped with the artifacts (WebView2, ASM, MiSans) and their license texts are listed in `THIRD-PARTY.md` at the repository root; the full texts live in `licenses/`.
 
 UI font MiSans: Copyright (c) Beijing Xiaomi Mobile Software Co., Ltd., distributed under the "MiSans Font Intellectual Property License Agreement", shipped with the artifacts in embedded form only, with no modification to the glyphs. The full agreement and the boundaries of use are in `src/renderer/assets/fonts/MiSans-license.txt`.
 
@@ -72,9 +84,3 @@ UI font MiSans: Copyright (c) Beijing Xiaomi Mobile Software Co., Ltd., distribu
 I was blown away when I first came across this mod in the community. Previously, for those of us bridgers in Minecraft, checking our coordinates(mm) meant constantly re-watching replays and manually adjusting our positioning. The original mod only supported Fabric at the time (though Forge support was added later). I wondered if, by leveraging recent advancements in AI—using a "vibe coding" approach—I could create a modified version compatible with Badlion and Lunar Client. I began my research on the evening of November 9, 2026. Once I realized it was actually feasible, I couldn't stop. As a first-year university student, I would dive straight into the project the moment I returned to my dorm after class—tackling everything from rendering the bridging data and hooking into game mechanics to building a polished UI for an external  launcher, alongside countless bug fixes and optimizations. It took about a week in total (finishing on November 17, 2026). 
 
 The plugin has reached a functional state, though there are still some minor issues that need improvement. Please feel free to share your valuable feedback—but before that, I’m going to take a week off; I’ve been grinding so hard on this project over the past week that I’ve barely had any proper sleep...
-
-Attachment: Token Usage
-
-<img width="2560" height="1440" alt="tokens en" src="https://github.com/user-attachments/assets/b2d91b6f-0337-4cb6-9c78-7caa7f471873" />
-
-
