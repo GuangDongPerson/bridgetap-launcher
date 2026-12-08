@@ -4,6 +4,20 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0] - 2026-12-08
+### Changed
+
+**Architecture Replacement** The launcher's framework has been switched from Electron to a Rust-powered WebView2 implementation. Average startup speed is 80% faster than before. The total resource footprint has been reduced by 92% compared to before. The volume of the portable unit has been reduced by 95% compared to the previous version. The response speed is 70% faster than before. 
+
+### Added
+
+- **Plugin System & Plugin Store** You can now load your own plugins into the game, much like with Forge. Additionally, the launcher includes a plugin store where you can download plugins (the store is not yet open—only the entry point is currently visible—but I am already working on developing a collection of high-quality plugins).
+
+### Fixed
+
+-**( Bridgetap Plugin ) Tick detection on Badlion** On Badlion, the block-placement count can sometimes be higher or lower than the actual number.
+-**App Auto Startup** The auto-start-on-boot feature is not working.
+
 ## [1.1.0] - 2026-11-22
 
 The HUD anchor can now be dragged into place instead of typed in, without giving up the boxes that
@@ -72,6 +86,21 @@ The first release version.
 本文件记录本项目的所有重要变更。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
+
+## [2.0.0] - 2026-12-08
+
+### 变更
+
+**架构重构** 启动器的底层框架已从 Electron 迁移至基于 Rust 的 WebView2 实现。平均启动速度较之前提升了 80%，资源占用总量降低了 92%，便携版的体积较上一版本缩减了 95%，响应速度也提升了 70%。
+
+### 新增
+
+- **插件系统与插件商店** 现在您可以像使用 Forge 加载器那样，为游戏加载自定义插件。此外，启动器还内置了插件商店，供您下载各类插件（商店目前尚未正式开放，仅入口可见；我正在着手开发一系列高质量插件）。
+
+### 修复
+
+- **(Bridgetap 插件) Badlion 平台上的 Tick 检测问题** 在 Badlion 平台上，方块放置计数有时会与实际放置数量不符。
+- **应用自动启动** “开机自启”功能无法正常工作。
 
 ## [1.1.0] - 2026-11-22
 

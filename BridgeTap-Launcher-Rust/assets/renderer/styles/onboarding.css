@@ -1,0 +1,603 @@
+/*
+ * First-run tour.
+ *
+ * iOS-flavoured, without importing anything iOS: generous whitespace, one large title per screen,
+ * capsule buttons, a page control made of dots, and a single transition vocabulary (fade + short
+ * slide + a hair of scale) driven by the long ease-out tail iOS uses for a push. Colours come from
+ * the same tokens as the rest of the launcher, so both themes work without a second stylesheet.
+ *
+ * 首次使用引导。
+ *
+ * iOS 的味道，但不搬任何 iOS 的东西：充足留白、每屏一个大标题、胶囊按钮、由圆点组成的页控件，以及
+ * 一套只用一次的转场语汇（淡入淡出 + 短距离滑动 + 一丝缩放），缓动是 iOS push 那条长长的缓出尾巴。
+ * 颜色全部来自启动器自己的令牌，所以深浅两个主题不需要第二份样式表。
+ */
+
+.onboard {
+  position: absolute;
+  /* The whole window, title bar included. The tour is a surface of its own for as long as it is up;
+   * the only thing kept above it is the window controls in the top-right corner, because a frameless
+   * window whose close button is hidden is a window you cannot get rid of. */
+  /* 整个窗口，含标题栏。引导在显示期间就是一张独立的表面；留在它上面的只有右上角那几个窗口控制按钮
+   * ——一个连关闭按钮都藏起来的无边框窗口是关不掉的窗口。 */
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg);
+  opacity: 0;
+  transition: opacity 320ms var(--ease-out);
+}
+
+/* The brand block belongs to the launcher's own chrome, not to the tour: hide it while the tour is
+ * up, keep the controls. Dragging still works — the bar itself is still there, only its left half
+ * has nothing to say. */
+/* 品牌块属于启动器自己的外壳，不属于引导：引导期间把它收起来，控制按钮留着。拖动照常——标题栏
+ * 本身还在，只是左半部分没什么要说的。 */
+body.is-onboarding .titlebar__brand {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* While the tour is up, the launcher is not behind it — it is absent. The backdrop layer and the
+ * content column are taken out of the picture entirely, so nothing half-painted can show at the
+ * edges of the overlay and no repaint of a page nobody can see costs anything.
+ * 引导显示期间，启动器不在它后面——是不在。背景层与内容列整个撤出画面，遮罩边缘就不会透出画了一半的
+ * 东西，也没人看得见的页面就完全不必重绘。 */
+body.is-onboarding .stage,
+body.is-onboarding .connect {
+  visibility: hidden;
+}
+
+.onboard[hidden] {
+  display: none;
+}
+
+/* The backdrop gets two soft halos instead of a flat fill: the eye reads a light source above the
+ * title and the page stops looking like an empty div. */
+/* 背景用两团柔和的光晕代替纯色填充：眼睛会读到一个位于标题上方的光源，这一页就不再像一个空 div。 */
+.onboard__wash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(54% 42% at 50% 6%, var(--halo-a), transparent 72%),
+    radial-gradient(42% 34% at 50% 100%, var(--halo-b), transparent 76%);
+}
+
+.onboard.is-open {
+  opacity: 1;
+}
+
+/* Leaving for the main window: fade out while growing a hair — the overlay steps back rather than
+ * being yanked away, and the launcher underneath is already painted. */
+/* 走向主界面：淡出的同时轻微放大——遮罩是"退后一步"，不是被猛地拽走，而下面的启动器早就画好了。 */
+.onboard.is-leaving {
+  opacity: 0;
+  transform: scale(1.012);
+  transition:
+    opacity 420ms var(--ease-out),
+    transform 560ms cubic-bezier(0.32, 0.72, 0, 1);
+  pointer-events: none;
+}
+
+.onboard__stage {
+  position: relative;
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: 640px;
+  min-height: 0;
+  margin: 0 auto;
+  /* 52px of breathing room at the top: the overlay now starts at the window's edge, and without it
+   * the first line of every step would sit under the title bar's own line. */
+  /* 顶部留 52px：遮罩现在从窗口边缘开始，不留的话每一屏的第一行都会顶到标题栏那条线上。 */
+  padding: 52px 40px 0;
+}
+
+/* ── One step ───────────────────────────────────────────── */
+
+.obstep {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  padding: 16px 8px 26px;
+  overflow-y: auto;
+  text-align: center;
+  opacity: 0;
+  transform: translate3d(34px, 0, 0) scale(0.985);
+  transition:
+    opacity 380ms var(--ease-out),
+    transform 520ms cubic-bezier(0.32, 0.72, 0, 1);
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+.obstep.is-current {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+.obstep.is-from-left {
+  transform: translate3d(-34px, 0, 0) scale(0.985);
+}
+
+.obstep.is-to-left {
+  opacity: 0;
+  transform: translate3d(-34px, 0, 0) scale(0.972);
+}
+
+.obstep.is-to-right {
+  opacity: 0;
+  transform: translate3d(34px, 0, 0) scale(0.972);
+}
+
+.obart {
+  display: grid;
+  place-items: center;
+  width: 84px;
+  height: 84px;
+  flex: none;
+  border-radius: 26px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 22px 44px -28px rgba(0, 0, 0, 0.55);
+}
+
+.obart svg {
+  width: 38px;
+  height: 38px;
+}
+
+/* The welcome mark is the one solid block: brand ink on the theme's own accent, same shape as the
+ * title bar's mark, just big enough to be the thing you look at first. */
+/* 欢迎页的标志是唯一的实心块：品牌墨色画在主题强调色上，形状与标题栏那个一致，只是大到足以成为第一眼
+ * 看到的东西。 */
+.obart--logo {
+  width: 96px;
+  height: 96px;
+  border-radius: 30px;
+  /* Same treatment as the title bar's mark, in both themes: white tile, ink stroke, a hairline and a
+   * soft drop. The earlier version flipped with the accent (black tile on light), which read as a
+   * hole punched in the page rather than as the app's own mark. */
+  /* 与标题栏那个标志同一套处理，两种主题都是：白底、墨色线条、一圈细描边、一层柔和的投影。之前的
+   * 版本跟着强调色反相（浅色下是黑块），看上去像在页面上打了个洞，而不是这个应用自己的标志。 */
+  color: #0a0a0a;
+  background: #ffffff;
+  border-color: rgba(10, 10, 10, 0.12);
+  box-shadow:
+    inset 0 0 0 1px rgba(10, 10, 10, 0.12),
+    0 26px 52px -30px rgba(0, 0, 0, 0.5);
+}
+
+[data-theme="dark"] .obart--logo {
+  border-color: rgba(255, 255, 255, 0.18);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.18),
+    0 26px 52px -26px rgba(0, 0, 0, 0.85);
+}
+
+.obart--logo svg {
+  width: 48px;
+  height: 48px;
+}
+
+.obart--small {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  box-shadow: none;
+}
+
+.obart--small svg {
+  width: 21px;
+  height: 21px;
+}
+
+.obstep__title {
+  margin: 0;
+  font: 600 30px/1.16 var(--font-sans);
+  letter-spacing: -0.022em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+.obstep__body {
+  margin: 0;
+  max-width: 470px;
+  font: 400 13.5px/1.78 var(--font-sans);
+  color: var(--ink-2);
+  letter-spacing: 0.004em;
+  text-wrap: pretty;
+}
+
+.obstep__hint {
+  margin: 6px 0 0;
+  font: 500 12px/1.6 var(--font-sans);
+  color: var(--ink-3);
+}
+
+/* ── Feature list (step 3) ──────────────────────────────── */
+
+.obfeat {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: 490px;
+  margin-top: 4px;
+  text-align: left;
+}
+
+.obfeat__row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  border-radius: var(--r-l);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.obfeat__text {
+  min-width: 0;
+}
+
+.obfeat__title {
+  margin: 0;
+  font: 600 13px/1.45 var(--font-sans);
+  color: var(--ink);
+}
+
+.obfeat__body {
+  margin: 3px 0 0;
+  font: 400 12px/1.65 var(--font-sans);
+  color: var(--ink-2);
+}
+
+/* ── Foot: page dots + buttons ──────────────────────────── */
+
+.onboard__foot {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  padding: 0 40px 34px;
+}
+
+.onboard__dots {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 6px;
+}
+
+.obdot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-full);
+  background: var(--ink-4);
+  transition:
+    width 280ms cubic-bezier(0.32, 0.72, 0, 1),
+    background 280ms var(--ease-out);
+}
+
+.obdot.is-on {
+  width: 20px;
+  background: var(--ink);
+}
+
+.onboard__nav {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.obtn {
+  height: 44px;
+  min-width: 124px;
+  padding: 0 28px;
+  border-radius: var(--r-full);
+  border: 1px solid transparent;
+  font: 600 13.5px/1 var(--font-sans);
+  cursor: pointer;
+  transition:
+    transform 220ms var(--ease-out),
+    background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.obtn--primary {
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: 0 16px 34px -18px var(--accent);
+}
+
+.obtn--primary:hover {
+  transform: translateY(-1px);
+}
+
+.obtn--primary:active {
+  transform: scale(0.98);
+}
+
+.obtn--ghost {
+  background: transparent;
+  border-color: var(--line);
+  color: var(--ink-2);
+}
+
+.obtn--ghost:hover {
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+.obtn[hidden] {
+  display: none;
+}
+
+.onboard__skip {
+  position: absolute;
+  /* Clear of the title bar: the window controls sit in the top-right corner, and a "Skip" tucked under
+   * them is both covered and unclickable. Below that strip it reads as part of the tour, not as chrome. */
+  /* 让开标题栏：右上角是窗口控制按钮，压在它们下面的"跳过"既看不清也点不到。放到那一条下方，
+   * 它读起来就是引导的一部分，而不是窗口边框。 */
+  top: 56px;
+  right: 26px;
+  padding: 9px 14px;
+  border: none;
+  border-radius: var(--r-full);
+  background: transparent;
+  color: var(--ink-3);
+  font: 600 12px/1 var(--font-sans);
+  cursor: pointer;
+  transition:
+    color var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out);
+}
+
+.onboard__skip:hover {
+  color: var(--ink);
+  background: var(--accent-soft);
+}
+
+.onboard__skip[hidden] {
+  display: none;
+}
+
+/* The main window arrives from just behind the overlay rather than being revealed by a cut. */
+/* 主界面是从遮罩后面走上前来，而不是被一刀切出来的。 */
+@keyframes ob-reveal {
+  from {
+    opacity: 0;
+    transform: scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+body.is-revealed .connect {
+  animation: ob-reveal 560ms var(--ease-out) both;
+}
+
+/* Short windows: the step scrolls instead of clipping the button row. */
+/* 矮窗口：这一屏改为滚动，而不是把按钮行裁掉。 */
+@media (max-height: 640px) {
+  .obstep {
+    justify-content: flex-start;
+    gap: 14px;
+  }
+
+  .obart {
+    width: 64px;
+    height: 64px;
+    border-radius: 20px;
+  }
+
+  .obart svg {
+    width: 30px;
+    height: 30px;
+  }
+
+  .obstep__title {
+    font-size: 24px;
+  }
+}
+
+/* Respect the system's "reduce motion": the same screens, without the travel. */
+/* 尊重系统的"减少动态效果"：同样的屏幕，去掉位移。 */
+@media (prefers-reduced-motion: reduce) {
+  .onboard,
+  .onboard.is-leaving,
+  .obstep,
+  .obdot {
+    transition-duration: 1ms !important;
+  }
+
+  body.is-revealed .connect {
+    animation-duration: 1ms !important;
+  }
+}
+
+/* ── Settings step (step 2) ─────────────────────────────────
+ * An inset grouped list, the way iOS presents a handful of choices: one card, hairline separators,
+ * label on the left, control on the right. It replaced the language-only row because the tour now
+ * covers the settings a first-time user actually needs (language, theme, autostart, auto-inject).
+ *
+ * 设置步骤（第 2 步）。内嵌分组列表，就是 iOS 呈现"几个选项"的方式：一张卡片、发丝分隔线、左边
+ * 标签、右边控件。它取代了只有语言的那一行，因为这次引导要覆盖新用户真正会碰的几项设置
+ * （语言、主题、开机自启、自动注入）。
+ */
+
+.obset {
+  width: 100%;
+  max-width: 520px;
+  margin-top: 4px;
+  overflow: hidden;
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+}
+
+.obset__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 11px 16px;
+}
+
+.obset__row + .obset__row {
+  border-top: 1px solid var(--line);
+}
+
+.obset__text {
+  min-width: 0;
+}
+
+.obset__label {
+  font: 600 12.5px/1.4 var(--font-sans);
+  color: var(--ink);
+}
+
+.obset__hint {
+  margin-top: 2px;
+  font: 400 11px/1.5 var(--font-sans);
+  color: var(--ink-3);
+}
+
+.obset__ctl {
+  flex: none;
+}
+
+/* Segmented control: a sunken track with the selected segment raised on the surface. */
+/* 分段控件：下沉的轨道，选中的那一段浮在表面色上。 */
+.obseg {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--surface-3);
+}
+
+.obseg__item {
+  padding: 7px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-2);
+  font: 600 11.5px/1 var(--font-sans);
+  cursor: pointer;
+  transition:
+    background 180ms var(--ease-out),
+    color 180ms var(--ease-out),
+    box-shadow 180ms var(--ease-out);
+}
+
+.obseg__item:hover {
+  color: var(--ink);
+}
+
+.obseg__item.is-on {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16);
+}
+
+/* Switch: 42×25, the size iOS uses. The knob is the inverse of the track, so it reads in both themes
+ * without a second colour. */
+/* 开关：42×25，iOS 的尺寸。旋钮是轨道的反色，于是两种主题下都读得出来，不需要第二种颜色。 */
+.obswitch {
+  position: relative;
+  width: 42px;
+  height: 25px;
+  padding: 0;
+  border: none;
+  border-radius: var(--r-full);
+  background: var(--surface-3);
+  cursor: pointer;
+  transition: background 220ms var(--ease-out);
+}
+
+.obswitch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  background: var(--bg-2);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+  transition: transform 240ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.obswitch.is-on {
+  background: var(--accent);
+}
+
+.obswitch.is-on::after {
+  transform: translateX(17px);
+  background: var(--on-accent);
+}
+
+/* Stepper: minus, value, plus — the same shape iOS puts next to a number. */
+/* 步进器：减、数值、加，iOS 把一个数字放在旁边时就是这形状。 */
+.obnum {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--surface-3);
+}
+
+.obnum button {
+  width: 26px;
+  height: 24px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-2);
+  font: 600 14px/1 var(--font-sans);
+  cursor: pointer;
+  transition:
+    background 160ms var(--ease-out),
+    color 160ms var(--ease-out);
+}
+
+.obnum button:hover:not(:disabled) {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.obnum button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.obnum__value {
+  min-width: 46px;
+  text-align: center;
+  font: 600 11.5px/1 var(--font-sans);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A row whose control depends on another row (the wait time) dims when it is inert. */
+/* 依赖于另一行的控件（等待时长）不生效时整体变暗。 */
+.obset__row.is-disabled .obset__label,
+.obset__row.is-disabled .obnum {
+  opacity: 0.45;
+}

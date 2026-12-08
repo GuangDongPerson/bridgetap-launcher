@@ -1,0 +1,402 @@
+/* Skeleton layout: frameless shell, title bar, backdrop layers, content column · 骨架布局：无边框外壳、标题栏、背景层、内容列。 */
+
+.shell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  /* A frameless window gets no system rounding on Win10. One arc, drawn on the shell itself:
+   * the surface and the backdrop run all the way to the edge, so there is no second ring and
+   * nothing that reads as an extra border around the content.
+   * 无边框窗口在 Win10 上没有系统圆角。只在 shell 上画一条弧：表面和背景层都直接铺到边，
+   * 没有第二圈，也就不会在内容外面多出一层边框。
+   */
+  overflow: hidden;
+  border-radius: var(--r-window);
+  background: var(--shell-gradient);
+  /* A 1px inner stroke trims the edge, as before · 和原来一样，一圈内描边收边 */
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+/* Maximised: the window sits flush with the screen, so a rounded corner would show the desktop
+ * through it. The state arrives over IPC - CSS cannot detect it on its own. */
+/* 最大化时窗口贴着屏幕边，圆角会让桌面透出来。状态由 IPC 送来 —— CSS 自己判断不了。 */
+html[data-maximized="1"] .shell {
+  border-radius: 0;
+}
+
+
+/* ── Title bar · 标题栏 ─────────────────────────────────── */
+
+.titlebar {
+  position: relative;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: var(--gap-16);
+  height: 46px;
+  padding: 0 8px 0 18px;
+  flex: 0 0 auto;
+  /*
+   * No `-webkit-app-region: drag` here. wry turns WebView2's non-client region support on, so that
+   * property would make the webview send real caption clicks (`WM_NCLBUTTONDOWN` + `HTCAPTION`) to
+   * the host window — and a caption click inside the double-click interval of the click that
+   * activated the window is read by DefWindowProc as a double click, so a single click on an
+   * unfocused title bar maximises. The drag is done in bridge.js instead: the page follows the
+   * pointer and the host moves the window by the same delta.
+   *
+   * 这里不能写 `-webkit-app-region: drag`。wry 打开了 WebView2 的非客户区支持，这条属性会让 webview
+   * 向宿主窗口发真正的标题栏点击（`WM_NCLBUTTONDOWN` + `HTCAPTION`）——而落在"激活这块窗口的那一次
+   * 点击"双击间隔内的标题栏点击会被 DefWindowProc 当成双击，于是非焦点状态下单击标题栏就最大化。
+   * 拖动改由 bridge.js 做：页面跟着指针走，宿主按同样的位移移动窗口。
+   */
+}
+
+.titlebar__brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+/*
+ * The mark in the title bar = the same one as the app icon: white rounded square + black bridge curve.
+ * It used to invert with the theme (black block, white line in the light theme), which did not match the white-background icon in the taskbar;
+ * now both themes keep "white block, black line", with a hairline edge in the light theme.
+ *
+ * 标题栏那个标 = 应用图标的同款：白底圆角方块 + 黑色桥形曲线。
+ * 之前是跟随主题反相（浅色主题变成黑块白线），跟任务栏里的白底图标对不上，
+ * 现在两种主题都保持"白块黑线"，浅色主题靠一圈发丝边收边。
+ */
+.brand-mark {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 9px;
+  color: #0a0a0a;
+  background: #ffffff;
+  box-shadow: inset 0 0 0 1px rgba(10, 10, 10, 0.12), 0 6px 14px -8px var(--btn-halo);
+}
+
+[data-theme="dark"] .brand-mark {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18), 0 6px 14px -8px var(--btn-halo);
+}
+
+.brand-mark svg {
+  width: 17px;
+  height: 17px;
+}
+
+.brand-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.brand-tag {
+  font-size: var(--fs-tiny);
+  color: var(--ink-3);
+  padding-left: 10px;
+  border-left: 1px solid var(--line-strong);
+}
+
+/* The meta chip used to sit here and held the `margin-left: auto`; the actions row has to carry
+ * it now that the chip is gone, otherwise the window buttons drift left next to the brand.
+ * 原来靠 meta 胶囊撑开右侧，胶囊删了就得让按钮组自己顶到右边，否则会贴着品牌名。
+ */
+.titlebar__actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  -webkit-app-region: no-drag;
+}
+
+.winbtn {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 30px;
+  border-radius: var(--r-s);
+  color: var(--ink-2);
+  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.winbtn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.winbtn:hover {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+.winbtn--close:hover {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+/* ── Backdrop layers · 背景层 ───────────────────────────── */
+
+.stage {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  /* Clipped by the shell, which owns the corner · 由 shell 裁切，圆角归它管 */
+  overflow: hidden;
+}
+
+/* Two glows: blue primary, purple secondary, sitting under the content like the reference page's grouped-glow · 两团辉光：蓝主、紫辅，和参考页的 grouped-glow 一样压在内容下面 */
+.stage__glow {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(6px);
+}
+
+.stage__glow--blue {
+  top: -22%;
+  left: 8%;
+  width: 720px;
+  height: 620px;
+  background: radial-gradient(circle at 50% 45%, var(--halo-a), transparent 66%);
+}
+
+.stage__glow--violet {
+  right: -12%;
+  bottom: -28%;
+  width: 620px;
+  height: 560px;
+  background: radial-gradient(circle at 50% 50%, var(--halo-b), transparent 68%);
+}
+
+/* Fine grid: 24px, extremely low contrast, visible only up close · 细网格：24px，极低对比，只在近处可见 */
+.stage__grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: 24px 24px;
+  mask-image: radial-gradient(120% 90% at 50% 0%, #000 0%, transparent 72%);
+  -webkit-mask-image: radial-gradient(120% 90% at 50% 0%, #000 0%, transparent 72%);
+}
+
+.stage__vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(140% 110% at 50% 0%, transparent 40%, var(--vignette) 100%);
+}
+
+/* ── Content column · 内容列 ────────────────────────────── */
+
+.connect {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 6px 40px 22px;
+}
+
+.connect__header {
+  flex: 0 0 auto;
+  padding: 10px 2px 22px;
+}
+
+.eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  color: var(--accent);
+  opacity: 0.9;
+}
+
+.headline {
+  margin-top: 8px;
+  font-size: var(--fs-display);
+  line-height: 1.24;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.subhead {
+  margin-top: 10px;
+  max-width: 640px;
+  font-size: var(--fs-small);
+  color: var(--ink-2);
+}
+
+/* Toolbar: segmented control + actions on the right · 工具栏：分段控件 + 右侧操作 */
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-16);
+  flex: 0 0 48px;
+  margin-bottom: 6px;
+}
+
+.toolbar__right {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-12);
+  margin-left: auto;
+}
+
+/* `display: flex` beats the UA rule for [hidden], so the attribute alone would leave the counter
+   visible on every page that does not show a device list. */
+/* `display: flex` 会盖过 [hidden] 的默认规则，光设属性的话，不显示设备列表的页面上这排数字还在。 */
+.toolbar__right[hidden] {
+  display: none;
+}
+
+.counter {
+  font-size: var(--fs-tiny);
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.content {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.view {
+  position: absolute;
+  inset: 0;
+  display: none;
+  overflow: auto;
+  padding: 6px 2px 2px;
+}
+
+.view.is-active {
+  display: block;
+}
+
+.device-grid {
+  display: grid;
+  /* 300 rather than 320: with the status strip gone the card is ~120 tall, and at a 320 floor a
+   * 1040-wide window only fits two columns, which stretches each card into a bar.
+   * 300 而不是 320：去掉状态条后卡片只有 120 高，320 的下限会让 1040 宽的窗口只排两列，
+   * 每张卡被拉成一条横杠。 */
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: var(--gap-16);
+  padding-bottom: 8px;
+}
+
+/* ── Footer · 底部 ──────────────────────────────────────── */
+
+.connect__footer {
+  flex: 0 0 auto;
+  padding-top: 16px;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--gap-12);
+}
+
+.tip {
+  margin-top: 12px;
+  text-align: center;
+  font-size: var(--fs-tiny);
+  line-height: 16px;
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── Glass while the HUD stick is dragged · 拖 HUD 摇杆时的玻璃态 ──────── */
+
+/*
+ * The window's own surface is transparent during a stick drag (main process), so whatever the page
+ * paints here becomes the whole picture. Everything except the panel steps aside: the shell's
+ * gradient and its 1px inner stroke, the decorative stage (glows, grid, vignette), and the page
+ * backdrop. What is left is the stick panel floating over the game — which is the only way the
+ * player can watch the HUD follow the stick while dragging it.
+ *
+ * 拖动 HUD 摇杆时窗口自己的表面是透明的（主进程那边做），所以页面在这里画什么，屏幕就是什么。除了
+ * 面板之外全部让开：外壳的渐变与那圈 1px 内描边、装饰用的舞台层（光晕、网格、暗角）、以及页面底色。
+ * 剩下的就是浮在游戏上的摇杆面板——这也是玩家一边拖一边看 HUD 跟着走的唯一办法。
+ */
+html.is-glass,
+html.is-glass body,
+html.is-glass .shell {
+  background: transparent;
+  box-shadow: none;
+}
+
+/* `.connect` is the content column — the tab bar's panels live inside it. Naming it `.content` (the
+ * obvious guess) matches nothing, and the page then keeps painting its cards over the glass. */
+/* `.connect` 是内容列——标签页的几块都装在里面。按直觉写成 `.content` 谁也没匹配到，于是卡片继续
+ * 盖在玻璃上。 */
+html.is-glass .stage,
+html.is-glass .titlebar,
+html.is-glass .connect {
+  opacity: 0;
+}
+
+/* The scrim keeps a light veil so the panel's white text stays readable over a bright sky — but it
+ * has to stay light, or the glass turns back into the flat dimming this replaced. Its blur goes:
+ * the whole point is watching the HUD in the game, and a 7 px blur erases exactly that. */
+/* 遮罩留一层很淡的纱，好让面板上的白字在亮天空上也读得清——但必须很淡，否则玻璃又变回被它取代的那种
+ * 整体变暗。模糊要去掉：这效果的全部意义就是看游戏里的 HUD，7px 模糊正好把它抹平。 */
+html.is-glass .hudstick__scrim {
+  background: rgba(0, 0, 0, 0.18);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/*
+ * The panel is glass too, not an opaque card lying on it.
+ *
+ * The card keeps enough body to hold the text together — 56 % dark, so the game is visible through
+ * it but never wins the contrast fight with the white numbers — and its border drops to a thin white
+ * hairline, which is what reads as "pane" rather than "box". The inner plates (the stick well, the
+ * preview, the two value rows) go translucent by the same amount so the whole panel has one density;
+ * only the knob stays solid, because that is the thing the pointer is holding.
+ *
+ * No `backdrop-filter`: the page behind the card is already empty in this state (shell, stage and
+ * content column are gone), so a blur would have nothing to sample and would only buy a composite
+ * pass per frame while the pointer is moving.
+ *
+ * 面板本身也是玻璃，而不是压在上面的一张不透明卡片。
+ *
+ * 卡片保留足以兜住文字的厚度——56% 黑，游戏透得上来，但永远争不过白色数字的对比度；描边收成一条极细的
+ * 白线，看起来才像"一扇玻璃"而不是"一个盒子"。内层的几块面（摇杆碗、预览、两行数值）按同一比例透，
+ * 整个面板密度一致；只有旋钮保持实心，因为指针正握着它。
+ *
+ * 不用 `backdrop-filter`：这个状态下卡片背后本来就空（外壳、舞台、内容列都已让开），模糊没有东西可采样，
+ * 只会在指针移动时白白多花一趟合成。
+ */
+html.is-glass .hudstick__card {
+  background: color-mix(in srgb, var(--surface) 62%, transparent);
+  border-color: color-mix(in srgb, var(--ink) 12%, transparent);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.26);
+}
+
+html.is-glass .hudstick__base {
+  background: radial-gradient(
+    circle at 50% 32%,
+    color-mix(in srgb, var(--surface-2) 60%, transparent) 0%,
+    color-mix(in srgb, var(--bg-deep) 60%, transparent) 86%
+  );
+}
+
+html.is-glass .hudstick__screen {
+  background: color-mix(in srgb, var(--surface-3) 58%, transparent);
+}
+
+html.is-glass .hudstick__read {
+  background: color-mix(in srgb, var(--surface-2) 60%, transparent);
+}

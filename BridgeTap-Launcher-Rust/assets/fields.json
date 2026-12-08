@@ -1,0 +1,1610 @@
+{
+  "appDefaults": {
+    "logLines": 800,
+    "autoInject": false,
+    "autoInjectDelaySec": 20,
+    "launchOnStartup": false,
+    "appLanguage": "auto",
+    "autoUpdateCheck": true,
+    "useMirrorCheck": false,
+    "discordPresence": true,
+    "schema": 3
+  },
+  "fields": [
+    {
+      "key": "enabled",
+      "labelKey": "mod.enabled.label",
+      "type": "switch",
+      "defaultValue": "true"
+    },
+    {
+      "key": "displayMode",
+      "labelKey": "mod.displayMode.label",
+      "type": "select",
+      "options": [
+        {
+          "value": "ALL",
+          "labelKey": "mod.displayMode.opt.ALL"
+        },
+        {
+          "value": "COORDS",
+          "labelKey": "mod.displayMode.opt.COORDS"
+        },
+        {
+          "value": "COORDS_ONLY",
+          "labelKey": "mod.displayMode.opt.COORDS_ONLY"
+        },
+        {
+          "value": "TICKS",
+          "labelKey": "mod.displayMode.opt.TICKS"
+        },
+        {
+          "value": "TIME",
+          "labelKey": "mod.displayMode.opt.TIME"
+        },
+        {
+          "value": "LAST_TURN",
+          "labelKey": "mod.displayMode.opt.LAST_TURN"
+        }
+      ]
+    },
+    {
+      "key": "preferredAxis",
+      "labelKey": "mod.preferredAxis.label",
+      "type": "segmented",
+      "options": [
+        {
+          "value": "AUTO",
+          "labelKey": "mod.preferredAxis.opt.AUTO"
+        },
+        {
+          "value": "Z",
+          "labelKey": "mod.preferredAxis.opt.Z"
+        },
+        {
+          "value": "X",
+          "labelKey": "mod.preferredAxis.opt.X"
+        }
+      ]
+    },
+    {
+      "key": "hudScale",
+      "labelKey": "mod.hudScale.label",
+      "type": "range",
+      "hintKey": "mod.hudScale.hint",
+      "min": 0.5,
+      "max": 2,
+      "step": 0.05,
+      "defaultValue": "1"
+    },
+    {
+      "key": "hudJoystick",
+      "labelKey": "mod.hudJoystick.label",
+      "actionLabelKey": "mod.hudJoystick.action",
+      "type": "action",
+      "action": "hudJoystick"
+    },
+    {
+      "key": "hudXPercent",
+      "labelKey": "mod.hudX.label",
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "step": 0.1,
+      "unitKey": "unit.percent",
+      "defaultValue": "1.6"
+    },
+    {
+      "key": "hudYPercent",
+      "labelKey": "mod.hudY.label",
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "step": 0.1,
+      "unitKey": "unit.percent",
+      "defaultValue": "2.8"
+    },
+    {
+      "key": "backgroundEnabled",
+      "labelKey": "mod.backgroundEnabled.label",
+      "type": "switch",
+      "defaultValue": "true"
+    },
+    {
+      "key": "textShadow",
+      "labelKey": "mod.textShadow.label",
+      "type": "switch",
+      "defaultValue": "true"
+    },
+    {
+      "key": "showReadyNotice",
+      "labelKey": "mod.showReadyNotice.label",
+      "type": "switch",
+      "defaultValue": "true"
+    },
+    {
+      "key": "yieldToTabList",
+      "labelKey": "mod.yieldToTabList.label",
+      "type": "switch",
+      "defaultValue": "true"
+    },
+    {
+      "key": "showGainType",
+      "labelKey": "mod.showGainType.label",
+      "type": "switch",
+      "defaultValue": "true"
+    },
+    {
+      "key": "gainText",
+      "labelKey": "mod.gainText.label",
+      "placeholderKey": "mod.gainText.placeholder",
+      "type": "text",
+      "maxLength": 24
+    },
+    {
+      "key": "noGainText",
+      "labelKey": "mod.noGainText.label",
+      "placeholderKey": "mod.noGainText.placeholder",
+      "type": "text",
+      "maxLength": 24
+    },
+    {
+      "key": "chatOutput",
+      "labelKey": "mod.chatOutput.label",
+      "type": "switch",
+      "defaultValue": "false"
+    },
+    {
+      "key": "tickOffset",
+      "labelKey": "mod.tickOffset.label",
+      "type": "number",
+      "hintKey": "mod.tickOffset.hint",
+      "min": -40,
+      "max": 40,
+      "step": 1,
+      "unitKey": "unit.tick",
+      "defaultValue": "0"
+    },
+    {
+      "key": "plateTickOffset",
+      "labelKey": "mod.plateTickOffset.label",
+      "type": "number",
+      "hintKey": "mod.plateTickOffset.hint",
+      "min": -40,
+      "max": 40,
+      "step": 1,
+      "unitKey": "unit.tick",
+      "defaultValue": "0"
+    },
+    {
+      "key": "turnTicks",
+      "labelKey": "mod.turnTicks.label",
+      "type": "segmented",
+      "options": [
+        {
+          "value": "12",
+          "labelKey": "mod.turnTicks.opt.12"
+        },
+        {
+          "value": "15",
+          "labelKey": "mod.turnTicks.opt.15"
+        }
+      ]
+    },
+    {
+      "key": "language",
+      "labelKey": "mod.language.label",
+      "type": "select",
+      "options": [
+        {
+          "value": "auto",
+          "labelKey": "lang.auto"
+        },
+        {
+          "value": "en",
+          "labelKey": "lang.en"
+        },
+        {
+          "value": "zh_CN",
+          "labelKey": "lang.zh_CN"
+        }
+      ],
+      "defaultValue": "auto"
+    },
+    {
+      "key": "color.0",
+      "labelKey": "mod.colorN.label",
+      "labelArg": "slot.0",
+      "type": "select",
+      "hintKey": "mod.colorN.hint",
+      "hintArg": "0",
+      "options": [
+        {
+          "value": "0",
+          "labelKey": "color.0"
+        },
+        {
+          "value": "1",
+          "labelKey": "color.1"
+        },
+        {
+          "value": "2",
+          "labelKey": "color.2"
+        },
+        {
+          "value": "3",
+          "labelKey": "color.3"
+        },
+        {
+          "value": "4",
+          "labelKey": "color.4"
+        },
+        {
+          "value": "5",
+          "labelKey": "color.5"
+        },
+        {
+          "value": "6",
+          "labelKey": "color.6"
+        },
+        {
+          "value": "7",
+          "labelKey": "color.7"
+        },
+        {
+          "value": "8",
+          "labelKey": "color.8"
+        },
+        {
+          "value": "9",
+          "labelKey": "color.9"
+        },
+        {
+          "value": "a",
+          "labelKey": "color.a"
+        },
+        {
+          "value": "b",
+          "labelKey": "color.b"
+        },
+        {
+          "value": "c",
+          "labelKey": "color.c"
+        },
+        {
+          "value": "d",
+          "labelKey": "color.d"
+        },
+        {
+          "value": "e",
+          "labelKey": "color.e"
+        },
+        {
+          "value": "f",
+          "labelKey": "color.f"
+        }
+      ],
+      "defaultValue": "b"
+    },
+    {
+      "key": "color.1",
+      "labelKey": "mod.colorN.label",
+      "labelArg": "slot.1",
+      "type": "select",
+      "hintKey": "mod.colorN.hint",
+      "hintArg": "1",
+      "options": [
+        {
+          "value": "0",
+          "labelKey": "color.0"
+        },
+        {
+          "value": "1",
+          "labelKey": "color.1"
+        },
+        {
+          "value": "2",
+          "labelKey": "color.2"
+        },
+        {
+          "value": "3",
+          "labelKey": "color.3"
+        },
+        {
+          "value": "4",
+          "labelKey": "color.4"
+        },
+        {
+          "value": "5",
+          "labelKey": "color.5"
+        },
+        {
+          "value": "6",
+          "labelKey": "color.6"
+        },
+        {
+          "value": "7",
+          "labelKey": "color.7"
+        },
+        {
+          "value": "8",
+          "labelKey": "color.8"
+        },
+        {
+          "value": "9",
+          "labelKey": "color.9"
+        },
+        {
+          "value": "a",
+          "labelKey": "color.a"
+        },
+        {
+          "value": "b",
+          "labelKey": "color.b"
+        },
+        {
+          "value": "c",
+          "labelKey": "color.c"
+        },
+        {
+          "value": "d",
+          "labelKey": "color.d"
+        },
+        {
+          "value": "e",
+          "labelKey": "color.e"
+        },
+        {
+          "value": "f",
+          "labelKey": "color.f"
+        }
+      ],
+      "defaultValue": "e"
+    },
+    {
+      "key": "color.2",
+      "labelKey": "mod.colorN.label",
+      "labelArg": "slot.2",
+      "type": "select",
+      "hintKey": "mod.colorN.hint",
+      "hintArg": "2",
+      "options": [
+        {
+          "value": "0",
+          "labelKey": "color.0"
+        },
+        {
+          "value": "1",
+          "labelKey": "color.1"
+        },
+        {
+          "value": "2",
+          "labelKey": "color.2"
+        },
+        {
+          "value": "3",
+          "labelKey": "color.3"
+        },
+        {
+          "value": "4",
+          "labelKey": "color.4"
+        },
+        {
+          "value": "5",
+          "labelKey": "color.5"
+        },
+        {
+          "value": "6",
+          "labelKey": "color.6"
+        },
+        {
+          "value": "7",
+          "labelKey": "color.7"
+        },
+        {
+          "value": "8",
+          "labelKey": "color.8"
+        },
+        {
+          "value": "9",
+          "labelKey": "color.9"
+        },
+        {
+          "value": "a",
+          "labelKey": "color.a"
+        },
+        {
+          "value": "b",
+          "labelKey": "color.b"
+        },
+        {
+          "value": "c",
+          "labelKey": "color.c"
+        },
+        {
+          "value": "d",
+          "labelKey": "color.d"
+        },
+        {
+          "value": "e",
+          "labelKey": "color.e"
+        },
+        {
+          "value": "f",
+          "labelKey": "color.f"
+        }
+      ],
+      "defaultValue": "a"
+    },
+    {
+      "key": "color.3",
+      "labelKey": "mod.colorN.label",
+      "labelArg": "slot.3",
+      "type": "select",
+      "hintKey": "mod.colorN.hint",
+      "hintArg": "3",
+      "options": [
+        {
+          "value": "0",
+          "labelKey": "color.0"
+        },
+        {
+          "value": "1",
+          "labelKey": "color.1"
+        },
+        {
+          "value": "2",
+          "labelKey": "color.2"
+        },
+        {
+          "value": "3",
+          "labelKey": "color.3"
+        },
+        {
+          "value": "4",
+          "labelKey": "color.4"
+        },
+        {
+          "value": "5",
+          "labelKey": "color.5"
+        },
+        {
+          "value": "6",
+          "labelKey": "color.6"
+        },
+        {
+          "value": "7",
+          "labelKey": "color.7"
+        },
+        {
+          "value": "8",
+          "labelKey": "color.8"
+        },
+        {
+          "value": "9",
+          "labelKey": "color.9"
+        },
+        {
+          "value": "a",
+          "labelKey": "color.a"
+        },
+        {
+          "value": "b",
+          "labelKey": "color.b"
+        },
+        {
+          "value": "c",
+          "labelKey": "color.c"
+        },
+        {
+          "value": "d",
+          "labelKey": "color.d"
+        },
+        {
+          "value": "e",
+          "labelKey": "color.e"
+        },
+        {
+          "value": "f",
+          "labelKey": "color.f"
+        }
+      ],
+      "defaultValue": "c"
+    },
+    {
+      "key": "color.4",
+      "labelKey": "mod.colorN.label",
+      "labelArg": "slot.4",
+      "type": "select",
+      "hintKey": "mod.colorN.hint",
+      "hintArg": "4",
+      "options": [
+        {
+          "value": "0",
+          "labelKey": "color.0"
+        },
+        {
+          "value": "1",
+          "labelKey": "color.1"
+        },
+        {
+          "value": "2",
+          "labelKey": "color.2"
+        },
+        {
+          "value": "3",
+          "labelKey": "color.3"
+        },
+        {
+          "value": "4",
+          "labelKey": "color.4"
+        },
+        {
+          "value": "5",
+          "labelKey": "color.5"
+        },
+        {
+          "value": "6",
+          "labelKey": "color.6"
+        },
+        {
+          "value": "7",
+          "labelKey": "color.7"
+        },
+        {
+          "value": "8",
+          "labelKey": "color.8"
+        },
+        {
+          "value": "9",
+          "labelKey": "color.9"
+        },
+        {
+          "value": "a",
+          "labelKey": "color.a"
+        },
+        {
+          "value": "b",
+          "labelKey": "color.b"
+        },
+        {
+          "value": "c",
+          "labelKey": "color.c"
+        },
+        {
+          "value": "d",
+          "labelKey": "color.d"
+        },
+        {
+          "value": "e",
+          "labelKey": "color.e"
+        },
+        {
+          "value": "f",
+          "labelKey": "color.f"
+        }
+      ],
+      "defaultValue": "7"
+    },
+    {
+      "key": "color.5",
+      "labelKey": "mod.colorN.label",
+      "labelArg": "slot.5",
+      "type": "select",
+      "hintKey": "mod.colorN.hint",
+      "hintArg": "5",
+      "options": [
+        {
+          "value": "0",
+          "labelKey": "color.0"
+        },
+        {
+          "value": "1",
+          "labelKey": "color.1"
+        },
+        {
+          "value": "2",
+          "labelKey": "color.2"
+        },
+        {
+          "value": "3",
+          "labelKey": "color.3"
+        },
+        {
+          "value": "4",
+          "labelKey": "color.4"
+        },
+        {
+          "value": "5",
+          "labelKey": "color.5"
+        },
+        {
+          "value": "6",
+          "labelKey": "color.6"
+        },
+        {
+          "value": "7",
+          "labelKey": "color.7"
+        },
+        {
+          "value": "8",
+          "labelKey": "color.8"
+        },
+        {
+          "value": "9",
+          "labelKey": "color.9"
+        },
+        {
+          "value": "a",
+          "labelKey": "color.a"
+        },
+        {
+          "value": "b",
+          "labelKey": "color.b"
+        },
+        {
+          "value": "c",
+          "labelKey": "color.c"
+        },
+        {
+          "value": "d",
+          "labelKey": "color.d"
+        },
+        {
+          "value": "e",
+          "labelKey": "color.e"
+        },
+        {
+          "value": "f",
+          "labelKey": "color.f"
+        }
+      ],
+      "defaultValue": "a"
+    },
+    {
+      "key": "color.6",
+      "labelKey": "mod.colorN.label",
+      "labelArg": "slot.6",
+      "type": "select",
+      "hintKey": "mod.colorN.hint",
+      "hintArg": "6",
+      "options": [
+        {
+          "value": "0",
+          "labelKey": "color.0"
+        },
+        {
+          "value": "1",
+          "labelKey": "color.1"
+        },
+        {
+          "value": "2",
+          "labelKey": "color.2"
+        },
+        {
+          "value": "3",
+          "labelKey": "color.3"
+        },
+        {
+          "value": "4",
+          "labelKey": "color.4"
+        },
+        {
+          "value": "5",
+          "labelKey": "color.5"
+        },
+        {
+          "value": "6",
+          "labelKey": "color.6"
+        },
+        {
+          "value": "7",
+          "labelKey": "color.7"
+        },
+        {
+          "value": "8",
+          "labelKey": "color.8"
+        },
+        {
+          "value": "9",
+          "labelKey": "color.9"
+        },
+        {
+          "value": "a",
+          "labelKey": "color.a"
+        },
+        {
+          "value": "b",
+          "labelKey": "color.b"
+        },
+        {
+          "value": "c",
+          "labelKey": "color.c"
+        },
+        {
+          "value": "d",
+          "labelKey": "color.d"
+        },
+        {
+          "value": "e",
+          "labelKey": "color.e"
+        },
+        {
+          "value": "f",
+          "labelKey": "color.f"
+        }
+      ],
+      "defaultValue": "e"
+    },
+    {
+      "key": "color.7",
+      "labelKey": "mod.colorN.label",
+      "labelArg": "slot.7",
+      "type": "select",
+      "hintKey": "mod.colorN.hint",
+      "hintArg": "7",
+      "options": [
+        {
+          "value": "0",
+          "labelKey": "color.0"
+        },
+        {
+          "value": "1",
+          "labelKey": "color.1"
+        },
+        {
+          "value": "2",
+          "labelKey": "color.2"
+        },
+        {
+          "value": "3",
+          "labelKey": "color.3"
+        },
+        {
+          "value": "4",
+          "labelKey": "color.4"
+        },
+        {
+          "value": "5",
+          "labelKey": "color.5"
+        },
+        {
+          "value": "6",
+          "labelKey": "color.6"
+        },
+        {
+          "value": "7",
+          "labelKey": "color.7"
+        },
+        {
+          "value": "8",
+          "labelKey": "color.8"
+        },
+        {
+          "value": "9",
+          "labelKey": "color.9"
+        },
+        {
+          "value": "a",
+          "labelKey": "color.a"
+        },
+        {
+          "value": "b",
+          "labelKey": "color.b"
+        },
+        {
+          "value": "c",
+          "labelKey": "color.c"
+        },
+        {
+          "value": "d",
+          "labelKey": "color.d"
+        },
+        {
+          "value": "e",
+          "labelKey": "color.e"
+        },
+        {
+          "value": "f",
+          "labelKey": "color.f"
+        }
+      ],
+      "defaultValue": "b"
+    }
+  ],
+  "modFields": [
+    {
+      "key": "enabled",
+      "labelKey": "mod.enabled.label",
+      "type": "switch",
+      "defaultValue": "true"
+    },
+    {
+      "key": "displayMode",
+      "labelKey": "mod.displayMode.label",
+      "type": "select",
+      "options": [
+        {
+          "value": "ALL",
+          "labelKey": "mod.displayMode.opt.ALL"
+        },
+        {
+          "value": "COORDS",
+          "labelKey": "mod.displayMode.opt.COORDS"
+        },
+        {
+          "value": "COORDS_ONLY",
+          "labelKey": "mod.displayMode.opt.COORDS_ONLY"
+        },
+        {
+          "value": "TICKS",
+          "labelKey": "mod.displayMode.opt.TICKS"
+        },
+        {
+          "value": "TIME",
+          "labelKey": "mod.displayMode.opt.TIME"
+        },
+        {
+          "value": "LAST_TURN",
+          "labelKey": "mod.displayMode.opt.LAST_TURN"
+        }
+      ]
+    },
+    {
+      "key": "preferredAxis",
+      "labelKey": "mod.preferredAxis.label",
+      "type": "segmented",
+      "options": [
+        {
+          "value": "AUTO",
+          "labelKey": "mod.preferredAxis.opt.AUTO"
+        },
+        {
+          "value": "Z",
+          "labelKey": "mod.preferredAxis.opt.Z"
+        },
+        {
+          "value": "X",
+          "labelKey": "mod.preferredAxis.opt.X"
+        }
+      ]
+    },
+    {
+      "key": "hudScale",
+      "labelKey": "mod.hudScale.label",
+      "type": "range",
+      "hintKey": "mod.hudScale.hint",
+      "min": 0.5,
+      "max": 2,
+      "step": 0.05,
+      "defaultValue": "1"
+    },
+    {
+      "key": "hudXPercent",
+      "labelKey": "mod.hudX.label",
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "step": 0.1,
+      "unitKey": "unit.percent",
+      "defaultValue": "1.6"
+    },
+    {
+      "key": "hudYPercent",
+      "labelKey": "mod.hudY.label",
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "step": 0.1,
+      "unitKey": "unit.percent",
+      "defaultValue": "2.8"
+    },
+    {
+      "key": "backgroundEnabled",
+      "labelKey": "mod.backgroundEnabled.label",
+      "type": "switch",
+      "defaultValue": "true"
+    },
+    {
+      "key": "textShadow",
+      "labelKey": "mod.textShadow.label",
+      "type": "switch",
+      "defaultValue": "true"
+    },
+    {
+      "key": "showReadyNotice",
+      "labelKey": "mod.showReadyNotice.label",
+      "type": "switch",
+      "defaultValue": "true"
+    },
+    {
+      "key": "yieldToTabList",
+      "labelKey": "mod.yieldToTabList.label",
+      "type": "switch",
+      "defaultValue": "true"
+    },
+    {
+      "key": "showGainType",
+      "labelKey": "mod.showGainType.label",
+      "type": "switch",
+      "defaultValue": "true"
+    },
+    {
+      "key": "gainText",
+      "labelKey": "mod.gainText.label",
+      "placeholderKey": "mod.gainText.placeholder",
+      "type": "text",
+      "maxLength": 24
+    },
+    {
+      "key": "noGainText",
+      "labelKey": "mod.noGainText.label",
+      "placeholderKey": "mod.noGainText.placeholder",
+      "type": "text",
+      "maxLength": 24
+    },
+    {
+      "key": "chatOutput",
+      "labelKey": "mod.chatOutput.label",
+      "type": "switch",
+      "defaultValue": "false"
+    },
+    {
+      "key": "tickOffset",
+      "labelKey": "mod.tickOffset.label",
+      "type": "number",
+      "hintKey": "mod.tickOffset.hint",
+      "min": -40,
+      "max": 40,
+      "step": 1,
+      "unitKey": "unit.tick",
+      "defaultValue": "0"
+    },
+    {
+      "key": "plateTickOffset",
+      "labelKey": "mod.plateTickOffset.label",
+      "type": "number",
+      "hintKey": "mod.plateTickOffset.hint",
+      "min": -40,
+      "max": 40,
+      "step": 1,
+      "unitKey": "unit.tick",
+      "defaultValue": "0"
+    },
+    {
+      "key": "turnTicks",
+      "labelKey": "mod.turnTicks.label",
+      "type": "segmented",
+      "options": [
+        {
+          "value": "12",
+          "labelKey": "mod.turnTicks.opt.12"
+        },
+        {
+          "value": "15",
+          "labelKey": "mod.turnTicks.opt.15"
+        }
+      ]
+    },
+    {
+      "key": "language",
+      "labelKey": "mod.language.label",
+      "type": "select",
+      "options": [
+        {
+          "value": "auto",
+          "labelKey": "lang.auto"
+        },
+        {
+          "value": "en",
+          "labelKey": "lang.en"
+        },
+        {
+          "value": "zh_CN",
+          "labelKey": "lang.zh_CN"
+        }
+      ],
+      "defaultValue": "auto"
+    },
+    {
+      "key": "color.0",
+      "labelKey": "mod.colorN.label",
+      "labelArg": "slot.0",
+      "type": "select",
+      "hintKey": "mod.colorN.hint",
+      "hintArg": "0",
+      "options": [
+        {
+          "value": "0",
+          "labelKey": "color.0"
+        },
+        {
+          "value": "1",
+          "labelKey": "color.1"
+        },
+        {
+          "value": "2",
+          "labelKey": "color.2"
+        },
+        {
+          "value": "3",
+          "labelKey": "color.3"
+        },
+        {
+          "value": "4",
+          "labelKey": "color.4"
+        },
+        {
+          "value": "5",
+          "labelKey": "color.5"
+        },
+        {
+          "value": "6",
+          "labelKey": "color.6"
+        },
+        {
+          "value": "7",
+          "labelKey": "color.7"
+        },
+        {
+          "value": "8",
+          "labelKey": "color.8"
+        },
+        {
+          "value": "9",
+          "labelKey": "color.9"
+        },
+        {
+          "value": "a",
+          "labelKey": "color.a"
+        },
+        {
+          "value": "b",
+          "labelKey": "color.b"
+        },
+        {
+          "value": "c",
+          "labelKey": "color.c"
+        },
+        {
+          "value": "d",
+          "labelKey": "color.d"
+        },
+        {
+          "value": "e",
+          "labelKey": "color.e"
+        },
+        {
+          "value": "f",
+          "labelKey": "color.f"
+        }
+      ],
+      "defaultValue": "b"
+    },
+    {
+      "key": "color.1",
+      "labelKey": "mod.colorN.label",
+      "labelArg": "slot.1",
+      "type": "select",
+      "hintKey": "mod.colorN.hint",
+      "hintArg": "1",
+      "options": [
+        {
+          "value": "0",
+          "labelKey": "color.0"
+        },
+        {
+          "value": "1",
+          "labelKey": "color.1"
+        },
+        {
+          "value": "2",
+          "labelKey": "color.2"
+        },
+        {
+          "value": "3",
+          "labelKey": "color.3"
+        },
+        {
+          "value": "4",
+          "labelKey": "color.4"
+        },
+        {
+          "value": "5",
+          "labelKey": "color.5"
+        },
+        {
+          "value": "6",
+          "labelKey": "color.6"
+        },
+        {
+          "value": "7",
+          "labelKey": "color.7"
+        },
+        {
+          "value": "8",
+          "labelKey": "color.8"
+        },
+        {
+          "value": "9",
+          "labelKey": "color.9"
+        },
+        {
+          "value": "a",
+          "labelKey": "color.a"
+        },
+        {
+          "value": "b",
+          "labelKey": "color.b"
+        },
+        {
+          "value": "c",
+          "labelKey": "color.c"
+        },
+        {
+          "value": "d",
+          "labelKey": "color.d"
+        },
+        {
+          "value": "e",
+          "labelKey": "color.e"
+        },
+        {
+          "value": "f",
+          "labelKey": "color.f"
+        }
+      ],
+      "defaultValue": "e"
+    },
+    {
+      "key": "color.2",
+      "labelKey": "mod.colorN.label",
+      "labelArg": "slot.2",
+      "type": "select",
+      "hintKey": "mod.colorN.hint",
+      "hintArg": "2",
+      "options": [
+        {
+          "value": "0",
+          "labelKey": "color.0"
+        },
+        {
+          "value": "1",
+          "labelKey": "color.1"
+        },
+        {
+          "value": "2",
+          "labelKey": "color.2"
+        },
+        {
+          "value": "3",
+          "labelKey": "color.3"
+        },
+        {
+          "value": "4",
+          "labelKey": "color.4"
+        },
+        {
+          "value": "5",
+          "labelKey": "color.5"
+        },
+        {
+          "value": "6",
+          "labelKey": "color.6"
+        },
+        {
+          "value": "7",
+          "labelKey": "color.7"
+        },
+        {
+          "value": "8",
+          "labelKey": "color.8"
+        },
+        {
+          "value": "9",
+          "labelKey": "color.9"
+        },
+        {
+          "value": "a",
+          "labelKey": "color.a"
+        },
+        {
+          "value": "b",
+          "labelKey": "color.b"
+        },
+        {
+          "value": "c",
+          "labelKey": "color.c"
+        },
+        {
+          "value": "d",
+          "labelKey": "color.d"
+        },
+        {
+          "value": "e",
+          "labelKey": "color.e"
+        },
+        {
+          "value": "f",
+          "labelKey": "color.f"
+        }
+      ],
+      "defaultValue": "a"
+    },
+    {
+      "key": "color.3",
+      "labelKey": "mod.colorN.label",
+      "labelArg": "slot.3",
+      "type": "select",
+      "hintKey": "mod.colorN.hint",
+      "hintArg": "3",
+      "options": [
+        {
+          "value": "0",
+          "labelKey": "color.0"
+        },
+        {
+          "value": "1",
+          "labelKey": "color.1"
+        },
+        {
+          "value": "2",
+          "labelKey": "color.2"
+        },
+        {
+          "value": "3",
+          "labelKey": "color.3"
+        },
+        {
+          "value": "4",
+          "labelKey": "color.4"
+        },
+        {
+          "value": "5",
+          "labelKey": "color.5"
+        },
+        {
+          "value": "6",
+          "labelKey": "color.6"
+        },
+        {
+          "value": "7",
+          "labelKey": "color.7"
+        },
+        {
+          "value": "8",
+          "labelKey": "color.8"
+        },
+        {
+          "value": "9",
+          "labelKey": "color.9"
+        },
+        {
+          "value": "a",
+          "labelKey": "color.a"
+        },
+        {
+          "value": "b",
+          "labelKey": "color.b"
+        },
+        {
+          "value": "c",
+          "labelKey": "color.c"
+        },
+        {
+          "value": "d",
+          "labelKey": "color.d"
+        },
+        {
+          "value": "e",
+          "labelKey": "color.e"
+        },
+        {
+          "value": "f",
+          "labelKey": "color.f"
+        }
+      ],
+      "defaultValue": "c"
+    },
+    {
+      "key": "color.4",
+      "labelKey": "mod.colorN.label",
+      "labelArg": "slot.4",
+      "type": "select",
+      "hintKey": "mod.colorN.hint",
+      "hintArg": "4",
+      "options": [
+        {
+          "value": "0",
+          "labelKey": "color.0"
+        },
+        {
+          "value": "1",
+          "labelKey": "color.1"
+        },
+        {
+          "value": "2",
+          "labelKey": "color.2"
+        },
+        {
+          "value": "3",
+          "labelKey": "color.3"
+        },
+        {
+          "value": "4",
+          "labelKey": "color.4"
+        },
+        {
+          "value": "5",
+          "labelKey": "color.5"
+        },
+        {
+          "value": "6",
+          "labelKey": "color.6"
+        },
+        {
+          "value": "7",
+          "labelKey": "color.7"
+        },
+        {
+          "value": "8",
+          "labelKey": "color.8"
+        },
+        {
+          "value": "9",
+          "labelKey": "color.9"
+        },
+        {
+          "value": "a",
+          "labelKey": "color.a"
+        },
+        {
+          "value": "b",
+          "labelKey": "color.b"
+        },
+        {
+          "value": "c",
+          "labelKey": "color.c"
+        },
+        {
+          "value": "d",
+          "labelKey": "color.d"
+        },
+        {
+          "value": "e",
+          "labelKey": "color.e"
+        },
+        {
+          "value": "f",
+          "labelKey": "color.f"
+        }
+      ],
+      "defaultValue": "7"
+    },
+    {
+      "key": "color.5",
+      "labelKey": "mod.colorN.label",
+      "labelArg": "slot.5",
+      "type": "select",
+      "hintKey": "mod.colorN.hint",
+      "hintArg": "5",
+      "options": [
+        {
+          "value": "0",
+          "labelKey": "color.0"
+        },
+        {
+          "value": "1",
+          "labelKey": "color.1"
+        },
+        {
+          "value": "2",
+          "labelKey": "color.2"
+        },
+        {
+          "value": "3",
+          "labelKey": "color.3"
+        },
+        {
+          "value": "4",
+          "labelKey": "color.4"
+        },
+        {
+          "value": "5",
+          "labelKey": "color.5"
+        },
+        {
+          "value": "6",
+          "labelKey": "color.6"
+        },
+        {
+          "value": "7",
+          "labelKey": "color.7"
+        },
+        {
+          "value": "8",
+          "labelKey": "color.8"
+        },
+        {
+          "value": "9",
+          "labelKey": "color.9"
+        },
+        {
+          "value": "a",
+          "labelKey": "color.a"
+        },
+        {
+          "value": "b",
+          "labelKey": "color.b"
+        },
+        {
+          "value": "c",
+          "labelKey": "color.c"
+        },
+        {
+          "value": "d",
+          "labelKey": "color.d"
+        },
+        {
+          "value": "e",
+          "labelKey": "color.e"
+        },
+        {
+          "value": "f",
+          "labelKey": "color.f"
+        }
+      ],
+      "defaultValue": "a"
+    },
+    {
+      "key": "color.6",
+      "labelKey": "mod.colorN.label",
+      "labelArg": "slot.6",
+      "type": "select",
+      "hintKey": "mod.colorN.hint",
+      "hintArg": "6",
+      "options": [
+        {
+          "value": "0",
+          "labelKey": "color.0"
+        },
+        {
+          "value": "1",
+          "labelKey": "color.1"
+        },
+        {
+          "value": "2",
+          "labelKey": "color.2"
+        },
+        {
+          "value": "3",
+          "labelKey": "color.3"
+        },
+        {
+          "value": "4",
+          "labelKey": "color.4"
+        },
+        {
+          "value": "5",
+          "labelKey": "color.5"
+        },
+        {
+          "value": "6",
+          "labelKey": "color.6"
+        },
+        {
+          "value": "7",
+          "labelKey": "color.7"
+        },
+        {
+          "value": "8",
+          "labelKey": "color.8"
+        },
+        {
+          "value": "9",
+          "labelKey": "color.9"
+        },
+        {
+          "value": "a",
+          "labelKey": "color.a"
+        },
+        {
+          "value": "b",
+          "labelKey": "color.b"
+        },
+        {
+          "value": "c",
+          "labelKey": "color.c"
+        },
+        {
+          "value": "d",
+          "labelKey": "color.d"
+        },
+        {
+          "value": "e",
+          "labelKey": "color.e"
+        },
+        {
+          "value": "f",
+          "labelKey": "color.f"
+        }
+      ],
+      "defaultValue": "e"
+    },
+    {
+      "key": "color.7",
+      "labelKey": "mod.colorN.label",
+      "labelArg": "slot.7",
+      "type": "select",
+      "hintKey": "mod.colorN.hint",
+      "hintArg": "7",
+      "options": [
+        {
+          "value": "0",
+          "labelKey": "color.0"
+        },
+        {
+          "value": "1",
+          "labelKey": "color.1"
+        },
+        {
+          "value": "2",
+          "labelKey": "color.2"
+        },
+        {
+          "value": "3",
+          "labelKey": "color.3"
+        },
+        {
+          "value": "4",
+          "labelKey": "color.4"
+        },
+        {
+          "value": "5",
+          "labelKey": "color.5"
+        },
+        {
+          "value": "6",
+          "labelKey": "color.6"
+        },
+        {
+          "value": "7",
+          "labelKey": "color.7"
+        },
+        {
+          "value": "8",
+          "labelKey": "color.8"
+        },
+        {
+          "value": "9",
+          "labelKey": "color.9"
+        },
+        {
+          "value": "a",
+          "labelKey": "color.a"
+        },
+        {
+          "value": "b",
+          "labelKey": "color.b"
+        },
+        {
+          "value": "c",
+          "labelKey": "color.c"
+        },
+        {
+          "value": "d",
+          "labelKey": "color.d"
+        },
+        {
+          "value": "e",
+          "labelKey": "color.e"
+        },
+        {
+          "value": "f",
+          "labelKey": "color.f"
+        }
+      ],
+      "defaultValue": "b"
+    }
+  ]
+}

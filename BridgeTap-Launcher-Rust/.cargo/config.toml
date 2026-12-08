@@ -1,0 +1,6 @@
+# The machine has no MSVC toolchain; the GNU target plus llvm-mingw builds this crate with zero
+# Visual Studio bits. `libgcc.a` / `libgcc_eh.a` in the mingw sysroot are copies of compiler-rt
+# builtins and libunwind — rustc's gnu target asks for the GCC names.
+[target.x86_64-pc-windows-gnu]
+linker = "x86_64-w64-mingw32-clang"
+ar = "x86_64-w64-mingw32-ar"
