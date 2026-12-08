@@ -20,7 +20,7 @@
 - 
 # 关于插件开发
 
-- 如果您希望开发一款可由启动器加载的插件，请遵循此 [规范（点击跳转](https://github.com/GuangDongPerson/btl-plugins_store/blob/main/PLUGIN-SPEC.md)
+- 如果您希望开发一款可由启动器加载的插件，请遵循此 [规范（点击跳转）](https://github.com/GuangDongPerson/btl-plugins_store/blob/main/PLUGIN-SPEC.md)
 - 本规范可能会随时更新，请以最新版本为准。
 
 ## 环境要求
