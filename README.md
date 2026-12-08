@@ -64,7 +64,6 @@ The UI uses MiSans (Xiaomi). Article 3 of the "MiSans Font Intellectual Property
 So:
 
 - The repository has **only** `src/renderer/styles/fonts.css` (56 `@font-face` rules + unicode-range) and `src/renderer/assets/fonts/MiSans-license.txt`; the font files themselves are not there. 
-- Before building, run `npm run fonts` to fetch the shards from the npm package `misans@5.0.0`, at the same paths as in `fonts.css`.
 - Shipping them inside the exe is **embedded use**, which the agreement explicitly allows (FAQ: "may be used as an embedded font"), provided that MiSans is credited in the software — the line at the bottom of the "About" page does that.
 
 ## Areas for Improvement ##
