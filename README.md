@@ -67,7 +67,7 @@ So:
 
 ## Credits
 
-Maintained at [GuangDongPerson/bridgetap-launcher](https://github.com/GuangDongPerson/bridgetap-launcher). Thanks to the project [bridgetap](https://github.com/sgggnnn/bridgetap).
+Maintained at [GuangDongPerson/bridgetap-launcher](https://github.com/GuangDongPerson/bridgetap-launcher). Thanks to the project [sgggnnn/bridgetap](https://github.com/sgggnnn/bridgetap).
 
 ## License
 
