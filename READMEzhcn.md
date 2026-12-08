@@ -17,7 +17,7 @@
 - 该软件在不久的将来会更名。                                                                                         
 - Bridgetap 插件将发布在独立的仓库中，后续所有的更新说明也将在此发布。                                                  
 - **Bridgetap 插件 v1.0.0** 基于 [sgggnnn/bridgetap](https://github.com/sgggnnn/bridgetap) 1.9.0 版本开发，具有该版本的所有信息显示和搭路判定特性
-- 
+
 # 关于插件开发
 
 - 如果您希望开发一款可由启动器加载的插件，请遵循此 [规范（点击跳转）](https://github.com/GuangDongPerson/btl-plugins_store/blob/main/PLUGIN-SPEC.md)
@@ -29,11 +29,11 @@
 
 ## 安装
 
-1.打开[版本2.0.0](https://github.com/GuangDongPerson/bridgetap-launcher/releases/tag/v2.0.0)。  
-2. 使用 **Java 8** 或更高版本启动 *Badlion/Lunar Client*。  
-3.等待启动器检测到游戏进程。  
-5. 单击“开始启动”按钮或等待启动器自动启动（需要在设置中启用“自动启动”）  
-5.在游戏聊天框内执行 /plg(需要chat-command插件被成功加载) 显示已加载插件列表以确认插件加载生效。  
+1.打开[版本2.0.0](https://github.com/GuangDongPerson/bridgetap-launcher/releases/tag/v2.0.0)。                          
+2. 使用 **Java 8** 或更高版本启动 *Badlion/Lunar Client*。                             
+3.等待启动器检测到游戏进程。                            
+4. 单击“开始启动”按钮或等待启动器自动启动（需要在设置中启用“自动启动”）                                 
+5.在游戏聊天框内执行 /plg(需要chat-command插件被成功加载) 显示已加载插件列表以确认插件加载生效。                      
 6.开始搭路吧！**:D**
 
 ## 特点
