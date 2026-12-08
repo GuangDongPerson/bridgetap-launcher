@@ -2,23 +2,38 @@
 
 [English](README.md) · 简体中文 · [繁體中文](READMEzhtw.md)
 
-一个适用于 *Minecraft 1.8.9 ( blc \& lc )* 的搭路信息实时查看器
+一款为 **Minecraft 1.8.9**（*Badlion Optifine* 及 *Lunar Optifine*）设计的插件加载应用程序。
 
-游戏实例截图 (如图左上角)：
+软件实例截图：
 
-<img width="2297" height="1247" alt="example" src="https://github.com/user-attachments/assets/ae56d920-d7e5-448b-8ef1-f288d806168e" />
+<img width="1182" height="762" alt="55cb80f8-be0c-4c5f-ab4c-5dcf8e4a4bba" src="https://github.com/user-attachments/assets/b2b26763-d54f-407d-b2f6-660dcce06f13" />
+<img width="1182" height="762" alt="3911b37a-1126-4ed1-b9b6-23d14f74e7a8" src="https://github.com/user-attachments/assets/41f22bcf-53e6-414e-bd8f-bffd13c45b43" />
 
 [下载最新版本](https://github.com/GuangDongPerson/bridgetap-launcher/releases/latest) · [所有版本](https://github.com/GuangDongPerson/bridgetap-launcher/releases) · [更新日志](CHANGELOG.md) · [报告问题](https://github.com/GuangDongPerson/bridgetap-launcher/issues)
 
-**1.1.0** 基于 [sgggnnn/bridgetap](https://github.com/sgggnnn/bridgetap) 1.9.0开发，具有该版本的所有HUD和搭路判定特性
+# 关于 Bridgetap 插件
+
+- 从 Bridgetap Launcher v2.0.0 版本开始，Bridgetap 将以插件形式集成在软件中。                                                  
+- 该软件在不久的将来会更名。                                                                                         
+- Bridgetap 插件将发布在独立的仓库中，后续所有的更新说明也将在此发布。                                                  
+- **Bridgetap 插件 v1.0.0** 基于 [sgggnnn/bridgetap](https://github.com/sgggnnn/bridgetap) 1.9.0 版本开发，具有该版本的所有信息显示和搭路判定特性
+- 
+# 关于插件开发
+
+- 如果您希望开发一款可由启动器加载的插件，请遵循此 [规范（点击跳转](https://github.com/GuangDongPerson/btl-plugins_store/blob/main/PLUGIN-SPEC.md)
+- 本规范可能会随时更新，请以最新版本为准。
+
+## 环境要求
+
+- Windows 10 / 11，x64 架构
 
 ## 安装
 
-1.打开[版本1.1.0](https://github.com/GuangDongPerson/bridgetap-launcher/releases/tag/v1.1.0)。  
+1.打开[版本2.0.0](https://github.com/GuangDongPerson/bridgetap-launcher/releases/tag/v2.0.0)。  
 2. 使用 **Java 8** 或更高版本启动 *Badlion/Lunar Client*。  
 3.等待启动器检测到游戏进程。  
 5. 单击“开始启动”按钮或等待启动器自动启动（需要在设置中启用“自动启动”）  
-5.在游戏聊天框内执行 /bt 来确认启动生效。  
+5.在游戏聊天框内执行 /plg(需要chat-command插件被成功加载) 显示已加载插件列表以确认插件加载生效。  
 6.开始搭路吧！**:D**
 
 ## 特点
@@ -30,14 +45,17 @@
 
 ## 构建
 
-````bash
-npm install # 只安装 Electron 和 Electron-builder
-npm run fonts # 获取 MiSans 字体碎片（首次运行需要，需要网络）
-npm start # 从源代码运行
-npm run dist # package → dist/BridgeTap-Injector-1.1.0.exe
-````
+```bash
+cd BridgeTap-Launcher-Rust
+cargo build --release                    # -> target/release/bridgetap-launcher.exe
+python scripts/make-portable.py          # -> dist/BridgeTap-Launcher-<版本>.exe（含 .sha256）
+```
 
-`npm run dist` 首先检查字体是否完整；如果缺少任何一个，它会直接失败，而不是生成没有字体的构建。
+打包是一次目录复制而不是安装程序：exe、`WebView2Loader.dll` 与 `vendor/launcher/` 一起走，
+`dist/` 里是成品目录加一个 zip。构建里不再有 Node、Electron 或 `npm install`。
+
+`vendor/launcher/` 是随仓库提交的，所以构建只需要这一个仓库。那些文件本来就是二进制——它们是
+随包分发的载荷，不是构建产物。
 
 ## 字体：为什么它们不随仓库分发
 
@@ -47,7 +65,6 @@ npm run dist # package → dist/BridgeTap-Injector-1.1.0.exe
 所以：
 
 * 仓库**仅声明**`src/renderer/styles/fonts.css`（56个`@font-face`规则+ unicode-range）和`src/renderer/assets/fonts/MiSans-license.txt`；字体文件本身并不存在。
-* 在构建之前，运行“npm run fonts”以从 npm 包“misans@5.0.0”获取分片，路径与“fonts.css”中的路径相同。
 * 将它们打包进 exe 中是**嵌入式使用**，协议明确允许（常见问题解答：“可以用作嵌入式字体”），前提是软件中注明了 MiSans ，在软件“关于”页的底部有标注。
 
 ## 接下来需要改进的
@@ -63,7 +80,7 @@ npm run dist # package → dist/BridgeTap-Injector-1.1.0.exe
 
 应用程序本身：GPL-3.0，请参阅 [LICENSE](LICENSE)。
 
-应用附带的第三方组件（Electron、ASM、MiSans）及其许可证文本列在存储库根目录的“THIRD-PARTY.md”中；全文位于“licenses/”中。
+应用附带的第三方组件（Electron、ASM、MiSans）及其许可证文本列在存储库根目录的 [THIRD-PARTY.md](THIRD-PARTY.md) 中；全文位于“licenses/”中。
 
 UI字体MiSans：版权所有（c）北京小米移动软件有限公司，根据“MiSans字体知识产权许可协议”分发，仅以嵌入形式随工件一起提供，未对字形进行任何修改。完整协议和使用边界位于“src/renderer/assets/fonts/MiSans-license.txt”中。
 
@@ -76,8 +93,3 @@ UI字体MiSans：版权所有（c）北京小米移动软件有限公司，根�
 在社区第一次看到这个模组的时候很惊艳，从前我们这些搭路玩家每次要看coordi(mm)都要看回放，一个一个调位置。但是原模组最开始仅支持fabric(后来加入了对forge客户端的支持)。我就在想能不能借助现在的ai发展，vibe coding 二改一个支持Badlion和Lunar Client的版本出来。从2026年11月09日晚上开始了研究，发现可行之后我就一发不可收拾：(本人为大一学生)一下课回到宿舍就开始干项目，从最开始的搭路数据绘制，游戏方法hook 一直到精美的外置启动器ui，以及各种bug修复和优化。前前后后总共用了约一个星期(截止至2026年11月17日)，原本想美美开肝原神7.2新地图的，都没怎么玩。
 
 现在插件目前达到了可用的水平，但还是有些小问题需要改进，各位可以留下宝贵的意见，不过在这之前我得先休息一星期了，上周狂肝这个项目导致我都没怎么好好睡觉。。。
-
-附件：Token用量
-
-<img width="2560" height="1440" alt="tokens" src="https://github.com/user-attachments/assets/64dc2116-7d88-4b07-a7d4-a6388a6a1e64" />
-
