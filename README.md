@@ -2,12 +2,10 @@
  
 <img width="256" height="256" alt="icon" src="https://github.com/user-attachments/assets/6c409d55-592f-41af-878b-1c43195f45d7" />
 
-
-
 # Xelun - launcher
-</div>
 
 English · [简体中文](READMEzhcn.md) · [繁體中文](READMEzhtw.md)
+</div>
 
 An Application for plugin loading to **Minecraft 1.8.9** (*Badlion Optifine & Lunar Optifine*)
 
@@ -20,7 +18,7 @@ Application screenshots :
 
 # For Bridgetap Plugin
 
-- Since Bridgetap Launcher v2.0.0, the Bridgetap will exist within the software as a plugin.                                                                                                 
+- Since Bridgetap Launcher v2.0.3, the Bridgetap will exist within the software as a plugin.                                                                                                 
 - The software will be renamed in the near future.                                                                                                 
 - The Bridgetap plugin will be released in a separate repo, where all future update notes will be posted.
 - **Bridgetap Plugin v1.0.0** developed baseed on [sgggnnn/bridgetap](https://github.com/sgggnnn/bridgetap) 1.9.0, has all the HUD and Bridge Tracking features of this version
@@ -36,7 +34,7 @@ Application screenshots :
 
 ## Installation
 
-1. Open [release 2.0.0](https://github.com/GuangDongPerson/bridgetap-launcher/releases/tag/v2.0.0).
+1. Open [release 2.0.3](https://github.com/GuangDongPerson/bridgetap-launcher/releases/tag/v2.0.3).
 2. Launch *Badlion/Lunar Client* with **Java 8** or later.
 3. Wait for the launcher to detect the game process.
 4. Click the "launch" button or Wait for the launcher to launch automatically (if "Auto-launch" is enabled in settings)
