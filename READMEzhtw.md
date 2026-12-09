@@ -1,6 +1,7 @@
 <div align="center">
- 
-<img width="256" height="256" alt="icon" src="https://github.com/user-attachments/assets/6c409d55-592f-41af-878b-1c43195f45d7" />
+ <br>
+  <a href="https://github.com/GuangDongPerson/bridgetap-launcher/releases/latest"><img src="https://github.com/user-attachments/assets/6c409d55-592f-41af-878b-1c43195f45d7" alt="App Icon" width="180"></a>
+  <br>
 
 # Xelun 啟動器
 
