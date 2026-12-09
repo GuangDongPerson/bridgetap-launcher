@@ -1,8 +1,15 @@
-# Bridgetap - launcher
+<div align="center">
+ 
+<img width="256" height="256" alt="icon" src="https://github.com/user-attachments/assets/6c409d55-592f-41af-878b-1c43195f45d7" />
+
+
+
+# Xelun - launcher
+</div>
 
 English · [简体中文](READMEzhcn.md) · [繁體中文](READMEzhtw.md)
 
-A Application for plugin loading to **Minecraft 1.8.9** (*Badlion Optifine & Lunar Optifine*)
+An Application for plugin loading to **Minecraft 1.8.9** (*Badlion Optifine & Lunar Optifine*)
 
 Application screenshots :
 
@@ -45,9 +52,9 @@ Application screenshots :
 ## Build
 
 ```bash
-cd BridgeTap-Launcher-Rust
-cargo build --release                    # -> target/release/bridgetap-launcher.exe
-python scripts/make-portable.py          # -> dist/BridgeTap-Launcher-<version>.exe (+ .sha256)
+cd Xelun-Launcher-Rust
+cargo build --release                    # -> target/release/Xelun-launcher.exe
+python scripts/make-portable.py          # -> dist/Xelun-Launcher-<version>.exe (+ .sha256)
 ```
 
 Packaging is a folder copy, not an installer: the exe, `WebView2Loader.dll` and `vendor/launcher/`
