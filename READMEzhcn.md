@@ -2,12 +2,10 @@
  
 <img width="256" height="256" alt="icon" src="https://github.com/user-attachments/assets/6c409d55-592f-41af-878b-1c43195f45d7" />
 
-
-
 # Xelun 启动器
-</div>
 
 [English](README.md) · 简体中文 · [繁體中文](READMEzhtw.md)
+</div>
 
 一款为 **Minecraft 1.8.9**（*Badlion Optifine* 及 *Lunar Optifine*）设计的插件加载应用程序。
 
@@ -20,7 +18,7 @@
 
 # 关于 Bridgetap 插件
 
-- 从 Bridgetap Launcher v2.0.0 版本开始，Bridgetap 将以插件形式集成在软件中。                                                  
+- 从 Bridgetap Launcher v2.0.3 版本开始，Bridgetap 将以插件形式集成在软件中。                                                  
 - 该软件在不久的将来会更名。                                                                                         
 - Bridgetap 插件将发布在独立的仓库中，后续所有的更新说明也将在此发布。                                                  
 - **Bridgetap 插件 v1.0.0** 基于 [sgggnnn/bridgetap](https://github.com/sgggnnn/bridgetap) 1.9.0 版本开发，具有该版本的所有信息显示和搭路判定特性
@@ -36,7 +34,7 @@
 
 ## 安装
 
-1.打开[版本2.0.0](https://github.com/GuangDongPerson/bridgetap-launcher/releases/tag/v2.0.0)。                          
+1.打开[版本2.0.3](https://github.com/GuangDongPerson/bridgetap-launcher/releases/tag/v2.0.3)。                          
 2. 使用 **Java 8** 或更高版本启动 *Badlion/Lunar Client*。                             
 3.等待启动器检测到游戏进程。                            
 4. 单击“开始启动”按钮或等待启动器自动启动（需要在设置中启用“自动启动”）                                 
