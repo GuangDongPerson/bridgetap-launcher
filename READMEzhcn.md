@@ -1,4 +1,11 @@
-# Bridgetap 启动器
+<div align="center">
+ 
+<img width="256" height="256" alt="icon" src="https://github.com/user-attachments/assets/6c409d55-592f-41af-878b-1c43195f45d7" />
+
+
+
+# Xelun 启动器
+</div>
 
 [English](README.md) · 简体中文 · [繁體中文](READMEzhtw.md)
 
@@ -46,9 +53,9 @@
 ## 构建
 
 ```bash
-cd BridgeTap-Launcher-Rust
-cargo build --release                    # -> target/release/bridgetap-launcher.exe
-python scripts/make-portable.py          # -> dist/BridgeTap-Launcher-<版本>.exe（含 .sha256）
+cd Xelun-Launcher-Rust
+cargo build --release                    # -> target/release/Xelun-launcher.exe
+python scripts/make-portable.py          # -> dist/Xelun-Launcher-<版本>.exe（含 .sha256）
 ```
 
 打包是一次目录复制而不是安装程序：exe、`WebView2Loader.dll` 与 `vendor/launcher/` 一起走，
