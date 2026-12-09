@@ -1,13 +1,13 @@
 # Third-Party Components and Licenses / 第三方组件与许可
 
-This program (BridgeTap) is released under GPL-3.0; the full text is in `LICENSE`.
+This program (Xelun) is released under GPL-3.0; the full text is in `LICENSE`.
 
 Since 2.0.0 the launcher is a native Rust binary — tao for the window, wry for the WebView2 surface,
 the `windows` crate for everything Win32. Electron, Node.js and Chromium are gone, and so is
 electron-builder. What follows is what the current build actually links and ships, not what earlier
 builds used to.
 
-本程序（BridgeTap）以 GPL-3.0 发布，全文见 `LICENSE`。
+本程序（Xelun）以 GPL-3.0 发布，全文见 `LICENSE`。
 
 自 2.0.0 起启动器是原生 Rust 二进制——窗口用 tao，WebView2 表面用 wry，Win32 那部分用 `windows`
 crate。Electron、Node.js、Chromium 都已移除，electron-builder 也一样。下面是当前构建**真正**链接与
@@ -80,7 +80,7 @@ font through `--font-sans`; a release build has them embedded, which the agreeme
 as embedded use, provided MiSans is credited — the line at the bottom of the About page does that.
 
 The special terms are spelled out in
-`BridgeTap-Launcher-Rust/assets/renderer/assets/fonts/MiSans-license.txt`: the glyphs have not been
+`Xelun-Launcher-Rust/assets/renderer/assets/fonts/MiSans-license.txt`: the glyphs have not been
 modified in any way, and the font files are never distributed separately.
 
 界面字体使用 MiSans（小米）。《MiSans 字体知识产权许可协议》第三条禁止再分发该字体软件，所以 56 个
@@ -88,7 +88,7 @@ woff2 分片不在本仓库里，`pack-source.py` 也把它们挡在源码包之
 回退到系统字体；发布构建则内嵌它们——协议明确允许这种嵌入使用，前提是注明 MiSans，这由「关于」页底部
 那行做到。
 
-特殊约定写在 `BridgeTap-Launcher-Rust/assets/renderer/assets/fonts/MiSans-license.txt`：字形未做任何
+特殊约定写在 `Xelun-Launcher-Rust/assets/renderer/assets/fonts/MiSans-license.txt`：字形未做任何
 修改，字体文件从不单独分发。
 
 ## License Texts / 许可文本
@@ -103,7 +103,7 @@ repository, so the notice travels with the code and can be read offline:
 | ASM | `licenses/ASM.txt`, and inside `bridgetap-agent.jar` as `META-INF/ASM-LICENSE.txt` / 以及 `bridgetap-agent.jar` 内的 `META-INF/ASM-LICENSE.txt` | <https://asm.ow2.io/license.html> |
 | Apache-2.0 crates | `licenses/Apache-2.0.txt` | <https://www.apache.org/licenses/LICENSE-2.0> |
 | MIT crates | `licenses/MIT.txt` | <https://opensource.org/license/mit> |
-| MiSans | `BridgeTap-Launcher-Rust/assets/renderer/assets/fonts/MiSans-license.txt` | <https://hyperos.mi.com/font> |
+| MiSans | `Xelun-Launcher-Rust/assets/renderer/assets/fonts/MiSans-license.txt` | <https://hyperos.mi.com/font> |
 | WebView2 | Not copied — the loader is redistributed under the WebView2 SDK terms, which travel with the SDK / 未复制：loader 依据 WebView2 SDK 条款再分发，条款随 SDK 提供 | <https://learn.microsoft.com/microsoft-edge/webview2/> |
 | LWJGL | Not required — compile-time only, never redistributed / 不需要：仅编译期使用，不随包分发 | <https://github.com/LWJGL/lwjgl/blob/master/LICENSE.md> |
 

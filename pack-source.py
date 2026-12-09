@@ -5,18 +5,18 @@ The archive is the launcher, and only the launcher. The two plugins (BridgeTap a
 ship inside it under `vendor/launcher/` and are seeded into the plugin folder on first launch, so
 there is no separate plugin project in here:
 
-    BridgeTap-Source-<version>/
+    Xelun-Source-<version>/
         .gitattributes  .gitignore  CHANGELOG.md  LICENSE  THIRD-PARTY.md
         README.md  READMEzhcn.md  READMEzhtw.md  pack-source.py
         licenses/
-        BridgeTap-Launcher-Rust/
+        Xelun-Launcher-Rust/
             Cargo.toml  Cargo.lock  build.rs  .cargo/  src/  assets/  scripts/  docs/
             vendor/launcher/    <- the built-in plugins and the injector
 
-Why `vendor/launcher/` travels as binaries: those jars and `inject.exe` were rebuilt from
-`BridgeTap-Compat/`, and that project is no longer part of this archive. They are now inputs to the
-launcher the same way `assets/` is — you cannot produce a portable package without them — so they
-are packed as they are rather than dropped and left unbuildable.
+Why `vendor/launcher/` travels as binaries: those jars and `inject.exe` come from the plugin
+project, which is not part of this archive. They are now inputs to the launcher the same way
+`assets/` is — you cannot produce a portable package without them — so they are packed as they are
+rather than dropped and left unbuildable.
 
 Build products, downloaded dependencies and machine-specific toolchains are still left out; the
 launcher itself can be rebuilt from what is inside the archive.
@@ -26,17 +26,17 @@ launcher itself can be rebuilt from what is inside the archive.
 两个插件（BridgeTap 与 chat-commands）以 `vendor/launcher/` 下的 jar 随启动器一起发，首次启动播种进
 插件目录，所以这里没有独立的插件工程：
 
-    BridgeTap-Source-<版本>/
+    Xelun-Source-<版本>/
         .gitattributes  .gitignore  CHANGELOG.md  LICENSE  THIRD-PARTY.md
         README.md  READMEzhcn.md  READMEzhtw.md  pack-source.py
         licenses/
-        BridgeTap-Launcher-Rust/
+        Xelun-Launcher-Rust/
             Cargo.toml  Cargo.lock  build.rs  .cargo/  src/  assets/  scripts/  docs/
             vendor/launcher/    <- 内置插件与注入器
 
-`vendor/launcher/` 为什么按二进制走：那些 jar 和 `inject.exe` 原本由 `BridgeTap-Compat/` 产出，
-而那个工程已经不在这个包里了。它们现在是启动器的输入，地位与 `assets/` 相同——没有它们就打不出
-便携包——所以原样打进去，而不是删掉留一个构建不起来的仓库。
+`vendor/launcher/` 为什么按二进制走：那些 jar 和 `inject.exe` 由插件工程产出，而那个工程不在这个包里。
+它们现在是启动器的输入，地位与 `assets/` 相同——没有它们就打不出便携包——所以原样打进去，而不是删掉
+留一个构建不起来的仓库。
 
 构建产物、下载来的依赖、跟本机绑定的工具链仍然不打进去：启动器本身能从包里的内容重建。
 """
@@ -46,10 +46,10 @@ import zipfile
 ROOT = os.path.abspath('.')
 
 # Directories copied wholesale, minus the skip rules below.
-# `BridgeTap-Compat` is deliberately absent: the plugins are built into the launcher now.
+# The plugin project is deliberately absent: the plugins are built into the launcher now.
 # 整目录拷贝的顶层目录，跳过规则见下。
-# `BridgeTap-Compat` 故意不在里面：插件已经内置进启动器了。
-INCLUDE_DIRS = ['BridgeTap-Launcher-Rust', 'licenses']
+# 插件工程故意不在里面：插件已经内置进启动器了。
+INCLUDE_DIRS = ['Xelun-Launcher-Rust', 'licenses']
 
 # Single files at the repository root
 # 仓库根目录下的单文件
@@ -72,11 +72,11 @@ SKIP_DIRS = {
     '.tools', '.pack', '.workbuddy', '__pycache__', 'build',
 }
 
-# Nothing is skipped by name any more. `vendor/launcher/` used to be pruned because `pack.sh` in
-# BridgeTap-Compat rebuilt those jars from source; with that project out of the archive they are
-# unreplaceable, so they stay.
-# 不再按名字跳过任何东西。`vendor/launcher/` 以前会被剪掉，因为 BridgeTap-Compat 的 `pack.sh` 能从源码
-# 重打那些 jar；那个工程不在包里之后它们无法重建，所以留着。
+# Nothing is skipped by name any more. `vendor/launcher/` used to be pruned because the plugin
+# project rebuilt those jars from source; with that project out of the archive they are unreplaceable,
+# so they stay.
+# 不再按名字跳过任何东西。`vendor/launcher/` 以前会被剪掉，因为插件工程能从源码重打那些 jar；那个工程
+# 不在包里之后它们无法重建，所以留着。
 SKIP_FILES = set()
 
 # Documentation screenshots that are actually referenced; the rest of docs/*.png is dev output
@@ -94,7 +94,7 @@ KEEP_PNG = {
 # that contains executables should say so instead of leaving it to be discovered.
 # 按二进制随包走的文件，必须在汇总里点名——一个含可执行文件的源码包应该自己说清楚，而不是让人去发现。
 BINARY_NOTES = (
-    'BridgeTap-Launcher-Rust/vendor/launcher/',
+    'Xelun-Launcher-Rust/vendor/launcher/',
 )
 
 
@@ -129,13 +129,13 @@ def collect():
 def main():
     # One source of truth for the version: the crate manifest.
     # 版本只有一个来源：crate 清单。
-    with open('BridgeTap-Launcher-Rust/Cargo.toml', encoding='utf-8') as fh:
+    with open('Xelun-Launcher-Rust/Cargo.toml', encoding='utf-8') as fh:
         version = next(
             line.split('=')[1].strip().strip('"')
             for line in fh
             if line.strip().startswith('version =')
         )
-    name = 'BridgeTap-Source-' + version
+    name = 'Xelun-Source-' + version
     out = name + '.zip'
 
     entries = collect()
@@ -147,7 +147,7 @@ def main():
     # A launcher source archive without its built-in plugins cannot produce a portable package, and
     # the failure would only show up at `make-portable.py` time. Catch it here instead.
     # 启动器源码包少了内置插件就打不出便携包，而那个失败要等到 `make-portable.py` 才暴露。在这里拦住。
-    for required in ('BridgeTap-Launcher-Rust/vendor/launcher/',):
+    for required in ('Xelun-Launcher-Rust/vendor/launcher/',):
         if not any(rel.startswith(required) for rel in entries):
             raise SystemExit('nothing under ' + required + ' - the built-in plugins are missing')
 
