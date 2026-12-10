@@ -19,10 +19,9 @@ Application screenshots :
 
 # For Bridgetap Plugin
 
-- Since Bridgetap Launcher v2.0.3, the Bridgetap will exist within the software as a plugin.                                                                                                 
-- The software will be renamed in the near future.                                                                                                 
+- Since Bridgetap Launcher v2.0.0 (Now renamed to Xelun Launcher.), the Bridgetap will exist within the software as a plugin.                                                                                                                                                                                           
 - The Bridgetap plugin will be released in a separate repo, where all future update notes will be posted.
-- **Bridgetap Plugin v1.0.0** developed baseed on [sgggnnn/bridgetap](https://github.com/sgggnnn/bridgetap) 1.9.0, has all the HUD and Bridge Tracking features of this version
+- **Bridgetap Plugin ** developed baseed on [sgggnnn/bridgetap](https://github.com/sgggnnn/bridgetap) 1.9.0, has all the HUD and Bridge Tracking features of this version
 
 # For Plugin designing
 
@@ -35,7 +34,7 @@ Application screenshots :
 
 ## Installation
 
-1. Open [release 2.0.3](https://github.com/GuangDongPerson/bridgetap-launcher/releases/tag/v2.0.3).
+1. Open [release 2.0.5](https://github.com/GuangDongPerson/bridgetap-launcher/releases/tag/v2.0.5).
 2. Launch *Badlion/Lunar Client* with **Java 8** or later.
 3. Wait for the launcher to detect the game process.
 4. Click the "launch" button or Wait for the launcher to launch automatically (if "Auto-launch" is enabled in settings)

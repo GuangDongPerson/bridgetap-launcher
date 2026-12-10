@@ -19,10 +19,9 @@
 
 # 关于 Bridgetap 插件
 
-- 从 Bridgetap Launcher v2.0.3 版本开始，Bridgetap 将以插件形式集成在软件中。                                                  
-- 该软件在不久的将来会更名。                                                                                         
+- 从 Bridgetap 启动器 v2.0.0 （现已更名为Xelun启动器） 版本开始，Bridgetap 将以插件形式集成在软件中。                                                                                                                                         
 - Bridgetap 插件将发布在独立的仓库中，后续所有的更新说明也将在此发布。                                                  
-- **Bridgetap 插件 v1.0.0** 基于 [sgggnnn/bridgetap](https://github.com/sgggnnn/bridgetap) 1.9.0 版本开发，具有该版本的所有信息显示和搭路判定特性
+- **Bridgetap 插件** 基于 [sgggnnn/bridgetap](https://github.com/sgggnnn/bridgetap) 1.9.0 版本开发，具有该版本的所有信息显示和搭路判定特性
 
 # 关于插件开发
 
@@ -35,7 +34,7 @@
 
 ## 安装
 
-1.打开[版本2.0.3](https://github.com/GuangDongPerson/bridgetap-launcher/releases/tag/v2.0.3)。                          
+1.打开[版本2.0.5](https://github.com/GuangDongPerson/bridgetap-launcher/releases/tag/v2.0.5)。                          
 2. 使用 **Java 8** 或更高版本启动 *Badlion/Lunar Client*。                             
 3.等待启动器检测到游戏进程。                            
 4. 单击“开始启动”按钮或等待启动器自动启动（需要在设置中启用“自动启动”）                                 
@@ -86,7 +85,7 @@ python scripts/make-portable.py          # -> dist/Xelun-Launcher-<版本>.exe�
 
 应用程序本身：GPL-3.0，请参阅 [LICENSE](LICENSE)。
 
-应用附带的第三方组件（Electron、ASM、MiSans）及其许可证文本列在存储库根目录的 [THIRD-PARTY.md](THIRD-PARTY.md) 中；全文位于“licenses/”中。
+应用附带的第三方组件（Webview2、ASM、MiSans）及其许可证文本列在存储库根目录的 [THIRD-PARTY.md](THIRD-PARTY.md) 中；全文位于“licenses/”中。
 
 UI字体MiSans：版权所有（c）北京小米移动软件有限公司，根据“MiSans字体知识产权许可协议”分发，仅以嵌入形式随工件一起提供，未对字形进行任何修改。完整协议和使用边界位于“src/renderer/assets/fonts/MiSans-license.txt”中。
 
