@@ -26,6 +26,7 @@
 # 关于插件开发
 
 - 如果您希望开发一款可由启动器加载的插件，请遵循此 [规范（点击跳转）](https://github.com/GuangDongPerson/btl-plugins_store/blob/main/PLUGIN-SPEC.md)
+- 如果你想借助ai工具开发一款可由启动器加载的插件，可以参考这篇文章 [如何使用ai工具进行插件开发(点击跳转)](https://github.com/GuangDongPerson/btl-plugins_store/blob/main/How%20to%20design%20plugins%20with%20ai%20agent%20(%E5%A6%82%E4%BD%95%E4%BD%BF%E7%94%A8ai%E5%B7%A5%E5%85%B7%E8%BF%9B%E8%A1%8C%E6%8F%92%E4%BB%B6%E5%BC%80%E5%8F%91).md)
 - 本规范可能会随时更新，请以最新版本为准。
 
 ## 环境要求
