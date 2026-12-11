@@ -25,7 +25,8 @@
 
 # 關於插件開發
 
-- 如果您希望開發一款可由啟動器載入的插件，請遵循此 [規格（點擊跳轉）](https://github.com/GuangDongPerson/btl-plugins_store/blob/main/PLUGIN-SPEC.md)           
+- 如果您希望開發一款可由啟動器載入的插件，請遵循此 [規格（點擊跳轉）](https://github.com/GuangDongPerson/btl-plugins_store/blob/main/PLUGIN-SPEC.md)
+- 如果你想藉助ai工具開發一款可由啟動器載入的插件，可以參考這篇文章 [如何使用ai工具進行插件開發(點擊跳轉)](https://github.com/GuangDongPerson/btl-plugins_store/blob/main/How%20to%20design%20plugins%20with%20ai%20agent%20(%E5%A6%82%E4%BD%95%E4%BD%BF%E7%94%A8ai%E5%B7%A5%E5%85%B7%E8%BF%9B%E8%A1%8C%E6%8F%92%E4%BB%B6%E5%BC%80%E5%8F%91).md)
 - 本規格可能隨時更新，請以最新版本為準。                     
 
 ## 環境要求
