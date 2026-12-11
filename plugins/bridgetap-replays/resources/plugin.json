@@ -1,7 +1,7 @@
 {
   "id": "bridgetap-replays",
   "name": "BridgeTap Replays & Islands",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "clients": ["blc", "lc"],
   "description": "Records every bridge attempt as a BridgeTap .btreplay and plays it back in game: the recorded player as a ghost with skin and animations, the bridge rebuilt block by block, free camera, POV, seek and speed. Also places custom .btisland islands client-side. Commands: /btr and /island. Replays are compatible with the BridgeTap mod (Forge/OneClient) and the web viewer.",
   "runtime": "agent",

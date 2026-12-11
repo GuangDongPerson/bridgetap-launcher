@@ -461,8 +461,7 @@ final class Recorder {
             replay.write(target);
             Store.prune();
             Log.info("replay saved: " + target.getFileName() + " (" + frames.size() + " ticks, " + blocks.size() + " blocks)");
-            Plugin.notify("§bReplay " + ("SUCCESS".equals(status) ? "§a" : "§c") + String.format(java.util.Locale.ROOT, "%.2fs", time)
-                + "§b saved §7- §f/btr play§7 to watch" + (wasManual ? "" : ", §f/btr save§7 to keep"));
+            if (wasManual) Plugin.notify("\u00a7bRecording saved \u00a77- \u00a7f/btr play\u00a77 to watch");
             return target;
         } catch (Exception failed) {
             Log.warn("could not save replay", failed);

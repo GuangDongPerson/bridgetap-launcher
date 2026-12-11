@@ -823,7 +823,7 @@ fn handle_ipc(
         // freezes the window for as long as the network takes.
         // 另外两个 HTTP 通道，同样不在事件循环上跑：取目录是一次到 GitHub 的往返，下载是一次文件传输。
         // 放在事件循环线程上，网络花多久窗口就冻多久。
-        "media:share" => {
+        "media:share" | "media:web-viewer" => {
             let file = args.first().and_then(|v| v.as_str()).unwrap_or("").to_string();
             let sender = proxy.clone();
             std::thread::spawn(move || {

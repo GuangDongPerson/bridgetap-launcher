@@ -147,8 +147,10 @@ public final class LiveChecks {
             check(recorder.recording(), "automatic recorder started");
             Method finish = Recorder.class.getDeclaredMethod("finish", Mc.class, String.class);
             finish.setAccessible(true);
+            Field toast = Plugin.class.getDeclaredField("toast"); toast.setAccessible(true); toast.set(null,null);
             Path saved = (Path) finish.invoke(recorder, mc, "FAILED");
             check(saved != null, "automatic replay saved");
+            check(toast.get(null) == null, "automatic bridge save stays silent");
             double duration = Double.parseDouble(ReplayFile.read(saved).metadata.getProperty("time"));
             check(duration > 0, "saved replay has nonzero duration");
         } finally {

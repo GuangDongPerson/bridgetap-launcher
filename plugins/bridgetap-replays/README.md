@@ -116,3 +116,9 @@ the default island, checks GL cache restoration and HUD fallback, and exercises 
 tools. Its result is written to the isolated plugin's `logs/live-checks.log`. It resets the test
 tracker and stops playback; never attach it to a real game session. Vanilla simulation does not
 replace a final check on Badlion and Lunar.
+
+Release 1.0.3 saves automatic bridge attempts silently: no saved-replay chat line or top-screen toast.
+Tracker chat summaries are disabled too. Manual recording confirmations and save errors remain visible.
+The launcher's **Play on website** action uploads the selected replay and opens its dedicated web-player
+link directly; **Share online** additionally copies that link. Both report upload failures and prevent
+duplicate clicks while uploading. The website publishing limit remains 4 MiB.

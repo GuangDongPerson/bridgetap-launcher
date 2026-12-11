@@ -62,8 +62,9 @@ public final class Plugin {
 
     private static void english() {
         try {
-            if (!"en".equals(com.bridger.compat.Lang.locale()) || !"en".equals(com.bridger.compat.Config.language)) {
+            if (!"en".equals(com.bridger.compat.Lang.locale()) || !"en".equals(com.bridger.compat.Config.language) || com.bridger.compat.Config.chatOutput) {
                 com.bridger.compat.Config.language = "en";
+                com.bridger.compat.Config.chatOutput = false;
                 com.bridger.compat.Lang.load("en");
                 com.bridger.compat.Config.save();
             }
@@ -115,7 +116,7 @@ public final class Plugin {
         }
         started = true;
         english();
-        Log.info("BridgeTap Replays 1.0.2 starting via " + how + " (java " + System.getProperty("java.version") + ")");
+        Log.info("BridgeTap Replays 1.0.3 starting via " + how + " (java " + System.getProperty("java.version") + ")");
         try {
             Hook.addSink(new Hook.FrameSink() {
                 @Override

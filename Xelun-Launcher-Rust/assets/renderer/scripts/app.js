@@ -1500,6 +1500,27 @@ function mediaHandlers(kind) {
     }
     return false;
   };
+  const publishReplay = async (item, copyLink) => {
+    if (state.media.sharing.has(item.file)) return;
+    state.media.sharing.add(item.file);
+    paintMedia(kind);
+    try {
+      const result = await bridge.media.share(item.file);
+      if (fail(result)) return;
+      if (!copyLink) {
+        toast(refs.toasts, { level: 'success', text: t('media.webOpened') });
+        return;
+      }
+      let copied = false;
+      try { await navigator.clipboard.writeText(result.url); copied = true; } catch (_) {}
+      toast(refs.toasts, { level: 'success', text: t(copied ? 'media.shared' : 'media.sharedOpen') });
+    } catch (error) {
+      toast(refs.toasts, { level: 'error', text: t('media.error', error.message) });
+    } finally {
+      state.media.sharing.delete(item.file);
+      paintMedia(kind);
+    }
+  };
   return {
     filter: state.media.filter,
     onFilter(text) {
@@ -1548,25 +1569,10 @@ function mediaHandlers(kind) {
     },
     sharing: state.media.sharing,
     async share(item) {
-      if (state.media.sharing.has(item.file)) return;
-      state.media.sharing.add(item.file);
-      paintMedia(kind);
-      try {
-        const result = await bridge.media.share(item.file);
-        if (fail(result)) return;
-        let copied = false;
-        try { await navigator.clipboard.writeText(result.url); copied = true; } catch (_) {}
-        toast(refs.toasts, { level: 'success', text: t(copied ? 'media.shared' : 'media.sharedOpen') });
-      } catch (error) {
-        toast(refs.toasts, { level: 'error', text: t('media.error', error.message) });
-      } finally {
-        state.media.sharing.delete(item.file);
-        paintMedia(kind);
-      }
+      return publishReplay(item, true);
     },
-    webViewer(item) {
-      void bridge.media.webViewer(item.file);
-      toast(refs.toasts, { level: 'info', text: t('media.webOpened') });
+    async webViewer(item) {
+      return publishReplay(item, false);
     },
     async importFile() {
       const result = await bridge.media.importFile(kind);

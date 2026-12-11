@@ -209,13 +209,6 @@ pub fn dispatch(app: &Shared, channel: &str, args: &[Value]) -> Value {
             }
             None => json!({ "ok": false, "error": "invalid file" }),
         },
-        "media:web-viewer" => {
-            if let Some(path) = crate::media::path_of(crate::media::Kind::Replay, &text(args, 0)) {
-                crate::winutil::reveal(&path);
-            }
-            crate::winutil::open_external(crate::media::WEB_VIEWER);
-            json!({ "ok": true })
-        }
         "media:request" => crate::media::request(&text(args, 0)),
         "media:game" => crate::media::game_state(),
 
