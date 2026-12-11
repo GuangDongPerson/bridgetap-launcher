@@ -44,6 +44,19 @@ final class ReplayFile {
         final float yaw, pitch, headYaw, bodyYaw, swing, walkSpeed, walkProgress;
         final boolean sneaking, onGround;
         final int itemId, itemDamage;
+        /**
+         * Recorded inputs, the mod's {@code TickStats}: bits 0-6 forward, back, left, right, jump,
+         * sneak, sprint; bits 7-9 left, right, middle mouse. {@code held < 0} when not recorded.
+         */
+        int held = -1, pressed, released;
+        double vx, vy, vz;
+
+        Frame withInput(int held, int pressed, int released, double vx, double vy, double vz) {
+            Frame copy = new Frame(x, y, z, yaw, pitch, headYaw, bodyYaw, sneaking, onGround, swing, walkSpeed, walkProgress, itemId, itemDamage);
+            copy.held = held; copy.pressed = pressed; copy.released = released;
+            copy.vx = vx; copy.vy = vy; copy.vz = vz;
+            return copy;
+        }
 
         Frame(double x, double y, double z, float yaw, float pitch, float headYaw, float bodyYaw, boolean sneaking, boolean onGround,
               float swing, float walkSpeed, float walkProgress, int itemId, int itemDamage) {
@@ -58,7 +71,8 @@ final class ReplayFile {
         }
 
         Frame shifted(int dx, int dy, int dz) {
-            return new Frame(x + dx, y + dy, z + dz, yaw, pitch, headYaw, bodyYaw, sneaking, onGround, swing, walkSpeed, walkProgress, itemId, itemDamage);
+            return new Frame(x + dx, y + dy, z + dz, yaw, pitch, headYaw, bodyYaw, sneaking, onGround, swing, walkSpeed, walkProgress, itemId, itemDamage)
+                .withInput(held, pressed, released, vx, vy, vz);
         }
     }
 
@@ -181,7 +195,14 @@ final class ReplayFile {
                 out.writeBoolean(f.sneaking); out.writeBoolean(f.onGround);
                 out.writeFloat(f.swing); out.writeFloat(f.walkSpeed); out.writeFloat(f.walkProgress);
                 out.writeInt(f.itemId); out.writeInt(f.itemDamage);
-                out.writeBoolean(false);
+                out.writeBoolean(f.held >= 0);
+                if (f.held >= 0) {
+                    out.writeInt(f.held); out.writeInt(f.pressed); out.writeInt(f.released);
+                    for (int s = 0; s < 6; s++) {
+                        out.writeInt(0); // click counts and CPS: not measured by the plugin
+                    }
+                    out.writeDouble(f.vx); out.writeDouble(f.vy); out.writeDouble(f.vz);
+                }
             }
             for (Block b : blocks) {
                 out.writeInt(b.x); out.writeInt(b.y); out.writeInt(b.z);
@@ -223,13 +244,15 @@ final class ReplayFile {
                 boolean sneak = in.readBoolean(), ground = in.readBoolean();
                 float swing = in.readFloat(), walk = in.readFloat(), progress = in.readFloat();
                 int item = in.readInt(), damage = in.readInt();
+                Frame frame = new Frame(x, y, z, yaw, pitch, head, body, sneak, ground, swing, walk, progress, item, damage);
                 if (version >= 3 && in.readBoolean()) {
-                    for (int s = 0; s < 9; s++) {
+                    int held = in.readInt(), pressed = in.readInt(), released = in.readInt();
+                    for (int s = 0; s < 6; s++) {
                         in.readInt();
                     }
-                    in.readDouble(); in.readDouble(); in.readDouble();
+                    frame = frame.withInput(held, pressed, released, in.readDouble(), in.readDouble(), in.readDouble());
                 }
-                frames.add(new Frame(x, y, z, yaw, pitch, head, body, sneak, ground, swing, walk, progress, item, damage));
+                frames.add(frame);
             }
             List<Block> blocks = new ArrayList<>(nb);
             for (int i = 0; i < nb; i++) {

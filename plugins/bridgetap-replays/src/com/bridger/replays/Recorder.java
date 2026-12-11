@@ -184,10 +184,36 @@ final class Recorder {
 
     // ---- internals ---------------------------------------------------------------------------
 
+    private static final String[] INPUT_KEYS = {"forward", "back", "left", "right", "jump", "sneak", "sprint"};
+    private int previousInput;
+    private double sampleX = Double.NaN, sampleY, sampleZ;
+
     private ReplayFile.Frame sample(Mc mc, Object p) {
         int[] held = mc.heldItem(p);
-        return new ReplayFile.Frame(mc.x(p), mc.y(p), mc.z(p), mc.yaw(p), mc.pitch(p), mc.headYaw(p), mc.bodyYaw(p),
+        double x = mc.x(p), y = mc.y(p), z = mc.z(p);
+        ReplayFile.Frame frame = new ReplayFile.Frame(x, y, z, mc.yaw(p), mc.pitch(p), mc.headYaw(p), mc.bodyYaw(p),
             mc.sneaking(p), mc.onGround(p), mc.swing(p), mc.limbAmount(p), mc.limbSwing(p), held[0], held[1]);
+        int input = 0;
+        try {
+            for (int i = 0; i < INPUT_KEYS.length; i++) {
+                if (mc.keyDown(INPUT_KEYS[i])) {
+                    input |= 1 << i;
+                }
+            }
+            for (int button = 0; button < 3; button++) {
+                if (mc.held(button - 100)) {
+                    input |= 1 << (7 + button);
+                }
+            }
+        } catch (RuntimeException unavailable) {
+            return frame;
+        }
+        boolean first = Double.isNaN(sampleX);
+        frame = frame.withInput(input, input & ~previousInput, previousInput & ~input,
+            first ? 0 : x - sampleX, first ? 0 : y - sampleY, first ? 0 : z - sampleZ);
+        previousInput = input;
+        sampleX = x; sampleY = y; sampleZ = z;
+        return frame;
     }
 
     private void start(Mc mc, Object player, Object world, long tick) {
@@ -260,8 +286,18 @@ final class Recorder {
      * right-click method to hook (the agent reports {@code controller=null}), so this is the primary
      * source; the hook, when present, only makes it a tick earlier.
      */
+    private double watchedX = Double.NaN, watchedY, watchedZ;
+
     private void watchNear(Mc mc, Object world, ReplayFile.Frame frame, long tick, boolean live) {
         int x = (int) Math.floor(frame.x), y = (int) Math.floor(frame.y), z = (int) Math.floor(frame.z);
+        // After a teleport (or a respawn) the box covers new ground, whose blocks arrive with their
+        // chunks: that is not the player placing them. Start a new baseline instead of diffing.
+        boolean moved = Double.isNaN(watchedX) || Math.abs(frame.x - watchedX) > 3 || Math.abs(frame.y - watchedY) > 3
+            || Math.abs(frame.z - watchedZ) > 3;
+        watchedX = frame.x; watchedY = frame.y; watchedZ = frame.z;
+        if (moved) {
+            near.clear();
+        }
         int radius = live ? 5 : 3;
         Map<Long, Integer> seen = new HashMap<>();
         for (int bx = x - radius; bx <= x + radius; bx++) {

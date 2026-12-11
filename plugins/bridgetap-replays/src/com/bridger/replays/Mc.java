@@ -37,6 +37,26 @@ final class Mc {
         {"FontRenderer", "net.minecraft.client.gui.FontRenderer", "avn"},
         {"ScaledResolution", "net.minecraft.client.gui.ScaledResolution", "avr"},
         {"RegistryNamespaced", "net.minecraft.util.RegistryNamespaced", "cx"},
+        {"GameSettings", "net.minecraft.client.settings.GameSettings", "avh"},
+        {"KeyBinding", "net.minecraft.client.settings.KeyBinding", "avb"},
+        {"GuiIngame", "net.minecraft.client.gui.GuiIngame", "avo"},
+        {"Gui", "net.minecraft.client.gui.Gui", "avp"},
+    };
+
+    /** GameSettings key fields: {key, MCP name, obfuscated name}. */
+    private static final String[][] KEYS = {
+        {"forward", "keyBindForward", "Y"},
+        {"left", "keyBindLeft", "Z"},
+        {"back", "keyBindBack", "aa"},
+        {"right", "keyBindRight", "ab"},
+        {"jump", "keyBindJump", "ac"},
+        {"sneak", "keyBindSneak", "ad"},
+        {"sprint", "keyBindSprint", "ae"},
+        {"inventory", "keyBindInventory", "af"},
+        {"use", "keyBindUseItem", "ag"},
+        {"drop", "keyBindDrop", "ah"},
+        {"attack", "keyBindAttack", "ai"},
+        {"pick", "keyBindPickBlock", "aj"},
     };
 
     final Object mc;
@@ -490,5 +510,116 @@ final class Mc {
     void drawText(String text, float x, float y, int color) {
         Object font = get(field("Minecraft", "fontRendererObj", "k"), mc);
         call(method("FontRenderer", "drawStringWithShadow", "a", String.class, float.class, float.class, int.class), font, text, x, y, color);
+    }
+
+    void drawRect(int left, int top, int right, int bottom, int color) {
+        call(method("Gui", "drawRect", "a", int.class, int.class, int.class, int.class, int.class), null, left, top, right, bottom, color);
+    }
+
+    // ---- keys, mouse and the action bar -----------------------------------------------------
+
+    private Method lwjglKey, lwjglButton, lwjglGrabbed;
+
+    /** A KeyBinding from GameSettings by short name (forward, left, back, right, jump, sneak, sprint,
+     *  inventory, use, drop, attack, pick). */
+    Object key(String name) {
+        for (String[] row : KEYS) {
+            if (row[0].equals(name)) {
+                Object settings = get(field("Minecraft", "gameSettings", "t"), mc);
+                return get(field("GameSettings", row[1], row[2]), settings);
+            }
+        }
+        throw new IllegalArgumentException("unknown key " + name);
+    }
+
+    /** Whether the binding's key is held, read from LWJGL so it also works on a binding we unbound. */
+    boolean held(int keyCode) {
+        try {
+            if (lwjglKey == null) {
+                lwjglKey = Class.forName("org.lwjgl.input.Keyboard", false, loader).getMethod("isKeyDown", int.class);
+                lwjglButton = Class.forName("org.lwjgl.input.Mouse", false, loader).getMethod("isButtonDown", int.class);
+                lwjglGrabbed = Class.forName("org.lwjgl.input.Mouse", false, loader).getMethod("isGrabbed");
+            }
+            if (keyCode < 0) {
+                return (Boolean) lwjglButton.invoke(null, keyCode + 100);
+            }
+            return keyCode > 0 && (Boolean) lwjglKey.invoke(null, keyCode);
+        } catch (Exception unavailable) {
+            return false;
+        }
+    }
+
+    boolean keyDown(String name) {
+        return (Boolean) call(method("KeyBinding", "isKeyDown", "d"), key(name));
+    }
+
+    int keyCode(String name) {
+        return (Integer) call(method("KeyBinding", "getKeyCode", "i"), key(name));
+    }
+
+    /** Rebinds a key in memory only; {@link #resetKeyHash()} must follow so the game sees it. */
+    void setKeyCode(String name, int code) {
+        call(method("KeyBinding", "setKeyCode", "b", int.class), key(name), code);
+    }
+
+    void resetKeyHash() {
+        call(method("KeyBinding", "resetKeyBindingArrayAndHash", "b"), null);
+    }
+
+    /** True while playing with the mouse captured: no menu, chat or inventory open. */
+    boolean inGame() {
+        try {
+            held(0);
+            return get(field("Minecraft", "currentScreen", "m"), mc) == null && (Boolean) lwjglGrabbed.invoke(null);
+        } catch (Exception unavailable) {
+            return false;
+        }
+    }
+
+    /** The text above the hotbar ("now playing" line), as the mod uses for replay status. */
+    void actionBar(String text) {
+        try {
+            Object gui = get(field("Minecraft", "ingameGUI", "q"), mc);
+            call(method("GuiIngame", "setRecordPlaying", "a", String.class, boolean.class), gui, text, false);
+        } catch (RuntimeException unavailable) {
+            // the HUD line still shows the state
+        }
+    }
+
+    // ---- the player's hotbar (replay tools) -------------------------------------------------
+
+    Object[] hotbarStacks(Object player) {
+        Object inventory = get(field("EntityPlayer", "inventory", "bi"), player);
+        return (Object[]) get(field("InventoryPlayer", "mainInventory", "a"), inventory);
+    }
+
+    int selectedSlot(Object player) {
+        try {
+            Object inventory = get(field("EntityPlayer", "inventory", "bi"), player);
+            return field("InventoryPlayer", "currentItem", "c").getInt(inventory);
+        } catch (IllegalAccessException denied) {
+            throw new IllegalStateException(denied);
+        }
+    }
+
+    void selectSlot(Object player, int slot) {
+        try {
+            Object inventory = get(field("EntityPlayer", "inventory", "bi"), player);
+            field("InventoryPlayer", "currentItem", "c").setInt(inventory, slot);
+        } catch (IllegalAccessException denied) {
+            throw new IllegalStateException(denied);
+        }
+    }
+
+    /** A named item stack, e.g. a stick called "Backward". */
+    Object tool(int itemId, String name) {
+        try {
+            Object item = call(method("Item", "getItemById", "b", int.class), null, itemId);
+            Object stack = cls("ItemStack").getConstructor(cls("Item"), int.class, int.class).newInstance(item, 1, 0);
+            call(method("ItemStack", "setStackDisplayName", "c", String.class), stack, name);
+            return stack;
+        } catch (Exception failed) {
+            throw new IllegalStateException(failed);
+        }
     }
 }

@@ -4,7 +4,6 @@ import com.bridger.compat.boot.Hook;
 import com.bridger.compat.chat.ChatReply;
 import java.io.File;
 import java.lang.instrument.Instrumentation;
-import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -36,8 +35,6 @@ public final class Plugin {
     private static final Islands islands = new Islands();
     private static Playback playback;
     private static long tick;
-    private static final boolean[] keys = new boolean[256];
-    private static Method keyDown, mouseGrabbed;
     private static String toast;
     private static long toastUntil;
 
@@ -165,8 +162,9 @@ public final class Plugin {
             return;
         }
         if (playback != null) {
-            hotkeys();
-            if (playback != null) {
+            if (playback.exitRequested()) {
+                stopPlayback();
+            } else {
                 playback.tick();
             }
         } else {
@@ -179,15 +177,9 @@ public final class Plugin {
 
     private static void overlay() {
         if (playback != null) {
-            playback.frame(null);
+            playback.frame();
             int[] size = mc.screenSize();
-            String status = playback.statusLine();
-            String title = "§b§lREPLAY §r§f" + playback.title();
-            int y = 6;
-            mc.drawText(title, (size[0] - mc.textWidth(title)) / 2f, y, 0xFFFFFF);
-            mc.drawText(status, (size[0] - mc.textWidth(status)) / 2f, y + 11, 0xFFFFFF);
-            String help = Playback.helpLine();
-            mc.drawText(help, (size[0] - mc.textWidth(help)) / 2f, y + 22, 0xFFFFFF);
+            playback.renderHud(size[0], size[1]);
         } else if (recorder.recording() && recorder.manual()) {
             mc.drawText("§c● REC §7/btr rec to stop", 4, 4, 0xFFFFFF);
         }
@@ -274,44 +266,6 @@ public final class Plugin {
 
     // ---- keyboard (only during playback, only in game with no screen open) -----------------
 
-    private static void hotkeys() {
-        try {
-            if (keyDown == null) {
-                Class<?> keyboard = Class.forName("org.lwjgl.input.Keyboard", false, mc.loader);
-                keyDown = keyboard.getMethod("isKeyDown", int.class);
-                mouseGrabbed = Class.forName("org.lwjgl.input.Mouse", false, mc.loader).getMethod("isGrabbed");
-            }
-            boolean inGame = (Boolean) mouseGrabbed.invoke(null);
-            if (pressed(203, inGame)) {
-                playback.seekSeconds(-1);
-            }
-            if (pressed(205, inGame)) {
-                playback.seekSeconds(1);
-            }
-            if (pressed(208, inGame)) {
-                playback.togglePause();
-            }
-            if (pressed(200, inGame)) {
-                playback.cycleSpeed();
-            }
-            if (pressed(54, inGame)) {
-                playback.cycleCamera();
-            }
-            if (pressed(207, inGame)) {
-                stopPlayback();
-            }
-        } catch (Throwable unavailable) {
-            // LWJGL not reachable from here; chat commands still work
-        }
-    }
-
-    private static boolean pressed(int key, boolean inGame) throws Exception {
-        boolean down = inGame && (Boolean) keyDown.invoke(null, key);
-        boolean edge = down && !keys[key];
-        keys[key] = down;
-        return edge;
-    }
-
     // ---- launcher requests ("Play in game" button) ------------------------------------------
 
     /**
@@ -390,6 +344,9 @@ public final class Plugin {
             playback.setMode(Playback.Camera.valueOf(text.substring(7).trim().toUpperCase(java.util.Locale.ROOT)));
         } else if (text.startsWith("seek ") && playback != null) {
             playback.seek(Double.parseDouble(text.substring(5).trim()) * 20);
+        } else if (text.startsWith("tool ") && playback != null) {
+            String[] parts = text.substring(5).trim().split(" ");
+            playback.useSlot(Integer.parseInt(parts[0]) - 1, parts.length > 1 && parts[1].equals("attack"));
         } else if (text.equals("pause") && playback != null) {
             playback.togglePause();
         }

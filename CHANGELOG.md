@@ -12,8 +12,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Badlion). It records every bridge run from the agent's tracker, keeping a second of run-up, and
   writes `.btreplay` files in the BridgeTap mod's format, so they open in the mod and in the web
   player. `/btr rec` makes a manual recording; 50 unprotected recordings are kept.
-- **In-game playback**: a ghost player re-runs the recording with its blocks, with a free, first-person
-  or third-person camera, pause, seeking and 0.25×–4× speed. A recording made far away is played in
+- **In-game playback, controlled like the mod and its web player**: a ghost player re-runs the
+  recording with its blocks; the hotbar holds the replay tools (sticks to step 1 s / 1 tick, slime ball
+  play / pause, clock for 0.25×–4× speed, book for the next jump, barrier to exit), the free camera
+  flies with the movement keys, and left-clicking the player switches to their point of view. The
+  screen shows the replay panel, the recorded keys and a timeline with jump marks. Recordings now
+  store the keys held each tick, in the mod's format. A recording made far away is played in
   front of the player. Everything it changes is put back when it stops.
 - **Custom islands**: `/island place|rotate|clear|save` with the seven BridgeTap default islands
   bundled. Placement is client-side and undone by `/island clear`.

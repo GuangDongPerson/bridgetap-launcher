@@ -10,7 +10,7 @@ Badlion 1.8.9. It needs the built-in `bridgetap` plugin (its run tracker) and wo
 | --- | --- |
 | `/btr list` | Lists the saved replays, newest first |
 | `/btr play [#\|name] [here]` | Plays a replay (the newest by default). `here` plays it in front of you |
-| `/btr stop`, `/btr pause`, `/btr speed [x]`, `/btr seek <s>`, `/btr cam` | Playback controls |
+| `/btr stop`, `/btr pause`, `/btr speed [x]`, `/btr seek <s>`, `/btr cam [free\|pov]` | Playback controls from chat |
 | `/btr rec` | Starts or stops a manual recording |
 | `/btr auto` | Turns automatic recording on or off |
 | `/btr save`, `/btr rename`, `/btr delete` | Keep, rename or delete a replay |
@@ -20,8 +20,25 @@ Badlion 1.8.9. It needs the built-in `bridgetap` plugin (its run tracker) and wo
 | `/island rotate`, `/island clear` | Rotates or removes the placed island |
 | `/island save <name> [radius]` | Saves the blocks around you as a new island |
 
-While a replay plays: ←/→ seek, ↓ pause, ↑ speed, Right Shift camera (free / first person / third
-person), End stop. The free camera flies with the movement keys; the player does not move meanwhile.
+While a replay plays it is controlled like in the BridgeTap mod and its web player: the hotbar holds
+the replay tools and a click uses the selected one (scroll or 1-5, 9 to pick).
+
+| Slot | Tool | Click |
+| --- | --- | --- |
+| 1 | Stick | Backward: 1 s while playing, 1 tick while paused |
+| 2 | Slime ball / arrow | Play or pause; once finished, replay from the beginning |
+| 3 | Stick | Forward: 1 s while playing, 1 tick while paused |
+| 4 | Clock | Playback speed 0.25× → 0.5× → 1× → 2× → 4× |
+| 5 | Book | Go to the next jump |
+| 9 | Barrier | Exit replay |
+
+The free camera flies with the movement keys (jump up, sneak down, sprint faster). Left-click the
+recorded player to look through their eyes; sneak to return to the free camera. The screen shows the
+replay time and the ghost's coordinates (top right), the recorded keys (left) and a timeline with a
+mark for every jump above the hotbar.
+
+During a replay your own hotbar is swapped for the tools on your screen only, and attack, use, drop,
+inventory and pick-block are unbound so no click reaches the server; both are put back on exit.
 
 Replay blocks and islands are **client-side**: the server never sees them. Leaving the world or
 stopping the replay puts the original blocks back.

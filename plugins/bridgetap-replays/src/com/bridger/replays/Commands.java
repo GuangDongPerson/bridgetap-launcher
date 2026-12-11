@@ -191,7 +191,7 @@ final class Commands {
             reply.line("§b§lBridgeTap Replays");
             reply.line("§f/btr list §7- recordings, newest first");
             reply.line("§f/btr play [#|name] [here] §7- watch one (here = rebuild it in front of you)");
-            reply.line("§f/btr stop · pause · speed <x> · seek <s> · cam [free|pov|body]");
+            reply.line("§f/btr stop · pause · speed <x> · seek <s> · cam [free|pov]");
             reply.line("§f/btr save <#> · rename <#> <name> · delete <#>");
             reply.line("§f/btr rec §7- start/stop a manual recording · §f/btr auto on|off");
             reply.line("§f/island §7- custom islands");
