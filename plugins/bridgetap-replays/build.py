@@ -42,6 +42,7 @@ def find_javac(java_home):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--java-home")
+    parser.add_argument("--build-dir", help="directory for classes and jar (use a drive with free space)")
     parser.add_argument("--no-vendor", action="store_true", help="do not copy the jar into vendor/launcher")
     args = parser.parse_args()
 
@@ -55,7 +56,7 @@ def main():
     classpath = agents[-1]
 
     sources = sorted(glob.glob(os.path.join(HERE, "src", "**", "*.java"), recursive=True))
-    out = os.path.join(HERE, "build")
+    out = os.path.abspath(args.build_dir) if args.build_dir else os.path.join(HERE, "build")
     classes = os.path.join(out, "classes")
     shutil.rmtree(classes, ignore_errors=True)
     os.makedirs(classes)

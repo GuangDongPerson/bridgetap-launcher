@@ -60,6 +60,7 @@ final class Recorder {
     /** Last seen state of the blocks right around the player, for placement detection without a hook. */
     private final Map<Long, Integer> near = new HashMap<>();
     private int seenEdits = BlockEdits.generation;
+    private boolean blockHookSeen;
 
     boolean recording() {
         return recording;
@@ -82,6 +83,7 @@ final class Recorder {
 
     /** One client tick (head of runTick), while no replay is playing. */
     void tick(Mc mc, long tick) {
+        requirePlacementStart();
         Object player = mc.player();
         Object world = mc.world();
         if (seenEdits != BlockEdits.generation) {
@@ -122,6 +124,8 @@ final class Recorder {
                 if ("SUCCESS".equals(status) || "FAILED".equals(status)) {
                     append(mc, world, frame, tick);
                     finish(mc, status);
+                    lastStatus = status;
+                    return;
                 } else {
                     discard();
                 }
@@ -148,12 +152,12 @@ final class Recorder {
 
     /** Hook: the player's right-click on a block returned. */
     void onItemUse(Mc mc, boolean success, Object blockPos, Object facing, long tick) {
+        blockHookSeen = true;
         if (!success || blockPos == null) {
             return;
         }
         try {
             int[] c = mc.coords(blockPos);
-            candidates.add(new Pending(c[0], c[1], c[2], tick));
             if (facing instanceof Enum) {
                 int[][] offsets = {{0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}};
                 int ordinal = ((Enum<?>) facing).ordinal();
@@ -269,6 +273,9 @@ final class Recorder {
             if (state == 0) {
                 continue;
             }
+            if (!Integer.valueOf(0).equals(near.get(ReplayFile.Block.key(c.x, c.y, c.z)))) {
+                continue;
+            }
             Integer known = states.get(ReplayFile.Block.key(c.x, c.y, c.z));
             if (live) {
                 if (known == null || known != state) {
@@ -287,6 +294,8 @@ final class Recorder {
      * source; the hook, when present, only makes it a tick earlier.
      */
     private double watchedX = Double.NaN, watchedY, watchedZ;
+    private boolean previousUse;
+    private int previousHeld;
 
     private void watchNear(Mc mc, Object world, ReplayFile.Frame frame, long tick, boolean live) {
         int x = (int) Math.floor(frame.x), y = (int) Math.floor(frame.y), z = (int) Math.floor(frame.z);
@@ -297,7 +306,15 @@ final class Recorder {
         watchedX = frame.x; watchedY = frame.y; watchedZ = frame.z;
         if (moved) {
             near.clear();
+            previousUse = false;
+            previousHeld = 0;
         }
+        int held = mc.heldItem(mc.player())[0];
+        boolean use = mc.keyDown("use");
+        boolean placementInput = use || previousUse;
+        int oldHeld = previousHeld;
+        previousUse = use;
+        previousHeld = held;
         int radius = live ? 5 : 3;
         Map<Long, Integer> seen = new HashMap<>();
         for (int bx = x - radius; bx <= x + radius; bx++) {
@@ -314,6 +331,16 @@ final class Recorder {
                     Integer before = near.get(key);
                     if (before == null || before != 0 || state == 0) {
                         continue;
+                    }
+                    // A server update alone is not evidence that this player placed a block.
+                    double dx = bx + .5 - frame.x, dy = by + .5 - (frame.y + 1.62), dz = bz + .5 - frame.z;
+                    if (Plugin.islands().originalState(bx, by, bz, state) != state
+                        || (held != (state >> 4) && oldHeld != (state >> 4)) || !placementInput
+                        || dx * dx + dy * dy + dz * dz > 25) {
+                        continue;
+                    }
+                    if (!blockHookSeen && !manual) {
+                        trackerPlacement();
                     }
                     if (live) {
                         Integer known = states.get(key);
@@ -337,7 +364,7 @@ final class Recorder {
         }
         int state;
         try {
-            state = mc.combined(mc.stateAt(world, x, y, z));
+            state = Plugin.islands().originalState(x, y, z, mc.combined(mc.stateAt(world, x, y, z)));
         } catch (RuntimeException unloaded) {
             return;
         }
@@ -370,7 +397,7 @@ final class Recorder {
                     }
                     int state;
                     try {
-                        state = mc.combined(mc.stateAt(world, bx, by, bz));
+                        state = Plugin.islands().originalState(bx, by, bz, mc.combined(mc.stateAt(world, bx, by, bz)));
                     } catch (RuntimeException unloaded) {
                         continue;
                     }
@@ -404,7 +431,10 @@ final class Recorder {
             Properties p = new Properties();
             // a manual recording has nothing to do with the tracker's last run
             double ticksTime = (frames.size() - 1) / 20.0;
-            double time = wasManual ? ticksTime : trackerDouble("getCurrentBridgeTime", ticksTime);
+            double time = wasManual ? ticksTime : trackerDouble("getCurrentBridgeTime", Double.NaN);
+            if (!wasManual && (!Double.isFinite(time) || time <= 0)) {
+                time = placementDuration(frames.size(), blocks);
+            }
             int jumps = wasManual ? 0 : (int) trackerDouble("getJumpCount", 0);
             String axis = wasManual ? guessAxis() : trackerString("getCurrentAxis", guessAxis());
             long created = System.currentTimeMillis();
@@ -450,6 +480,14 @@ final class Recorder {
             }
         }
         return false;
+    }
+
+    static double placementDuration(int frameCount, List<ReplayFile.Block> blocks) {
+        int first = frameCount - 1;
+        for (ReplayFile.Block b : blocks) {
+            if (b.placed) first = Math.min(first, b.tick);
+        }
+        return Math.max(1, frameCount - 1 - first) / 20.0;
     }
 
     private String guessAxis() {
@@ -499,6 +537,26 @@ final class Recorder {
     // ---- BridgeTap agent tracker (optional) --------------------------------------------------
 
     private static Class<?> tracker;
+
+    private static void requirePlacementStart() {
+        Class<?> type = trackerClass();
+        if (type == null) return;
+        try {
+            type.getMethod("setTakeOffMayStart", boolean.class).invoke(null, false);
+        } catch (ReflectiveOperationException ignored) {
+            // Older agent versions may not expose this setting.
+        }
+    }
+
+    private static void trackerPlacement() {
+        Class<?> type = trackerClass();
+        if (type == null) return;
+        try {
+            type.getMethod("onBlockPlaced").invoke(null);
+        } catch (ReflectiveOperationException failed) {
+            Log.warn("could not forward placement to tracker", failed);
+        }
+    }
 
     private static Class<?> trackerClass() {
         if (tracker == null) {

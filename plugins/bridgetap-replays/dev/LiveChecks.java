@@ -1,0 +1,129 @@
+package com.bridger.replays;
+
+import com.bridger.compat.Tracker;
+import com.bridger.compat.boot.Hook;
+import java.lang.instrument.Instrumentation;
+import java.lang.reflect.*;
+import java.nio.file.*;
+import java.util.*;
+import java.util.jar.JarFile;
+
+/** Integration assertions for an isolated run189.py --missing-hooks client only. */
+public final class LiveChecks {
+    static int stage, gui;
+    static long calls;
+    static Path output;
+    public static void agentmain(String jar, Instrumentation inst) throws Exception {
+        inst.appendToBootstrapClassLoaderSearch(new JarFile(jar));
+        Class.forName(LiveChecks.class.getName(), true, null).getMethod("install").invoke(null);
+    }
+    public static void install() {
+        output = Store.root().toPath().resolve("logs/live-checks.log");
+        Hook.addSink(new Hook.FrameSink() {
+            public void onItemUse(boolean ok, Object s, Object p, Object f, int site) {}
+            public void onFrame(int site, Object self) {
+                if (site == 0) gui++;
+                if (stage >= 3) return;
+                try {
+                    Mc mc = Plugin.mc();
+                    if (mc.world() == null || mc.player() == null) return;
+                    if (stage == 0 && site == 1) {
+                        Plugin.stopPlayback();
+                        Plugin.recorder().discard();
+                        placement(mc);
+                        Plugin.islands().place(mc, Store.defaultIslands().resolve("Default.btisland"), 0, null);
+                        stage = 1;
+                    } else if (stage == 1 && site == WorldHook.SITE_WORLD) {
+                        check(Plugin.islands().drawn(), "world island drawn");
+                        Gl.init(mc.loader);
+                        List<Object[]> before = Gl.saveCache();
+                        Plugin.islands().render(mc, ((Number) self).floatValue());
+                        same(before, Gl.saveCache());
+                        List<Path> replays = Store.listReplays();
+                        check(!replays.isEmpty(), "saved replay available");
+                        Plugin.play(replays.get(0), null);
+                        stage = 2;
+                    } else if (stage == 2 && site == 3 && ++calls > 3) {
+                        check(gui == 0, "HUD hook suppressed");
+                        Method overlay = Plugin.class.getDeclaredMethod("fallbackOverlay"); overlay.setAccessible(true);
+                        Method error = Class.forName("org.lwjgl.opengl.GL11", true, mc.loader).getMethod("glGetError");
+                        for (int i = 0; i < 16 && ((Integer) error.invoke(null)) != 0; i++) {}
+                        List<Object[]> before = Gl.saveCache();
+                        overlay.invoke(null);
+                        check(((Integer) error.invoke(null)) == 0, "HUD fallback has no GL error");
+                        same(before, Gl.saveCache());
+                        Field pf = Plugin.class.getDeclaredField("playback"); pf.setAccessible(true);
+                        Playback p = (Playback) pf.get(null);
+                        check(p != null, "fallback playback alive");
+                        Field pause = Playback.class.getDeclaredField("paused"); pause.setAccessible(true);
+                        p.seek(10);
+                        boolean was = pause.getBoolean(p); p.useSlot(1, false);
+                        check(pause.getBoolean(p) != was, "pause hotbar tool");
+                        Field speed = Playback.class.getDeclaredField("speedIndex"); speed.setAccessible(true);
+                        int old = speed.getInt(p); p.useSlot(3, false);
+                        check(speed.getInt(p) != old, "speed hotbar tool");
+                        Field cursor = Playback.class.getDeclaredField("cursor"); cursor.setAccessible(true);
+                        p.useSlot(0, false);
+                        check(cursor.getDouble(p) < 10, "backward hotbar tool");
+                        p.useSlot(8, false);
+                        check(p.exitRequested(), "exit hotbar tool");
+                        Plugin.stopPlayback();
+                        stage = 3;
+                        Files.write(output, "PASS: recorder first placement; no GUI hook; island draw; GL cache restore; HUD fallback; pause/speed/back/exit tools\n".getBytes("UTF-8"));
+                    }
+                } catch (Throwable failed) {
+                    stage = 3;
+                    try {
+                        java.io.StringWriter out = new java.io.StringWriter(); failed.printStackTrace(new java.io.PrintWriter(out));
+                        Files.write(output, ("FAIL: " + out).getBytes("UTF-8"));
+                    } catch (Exception ignored) {}
+                }
+            }
+        });
+    }
+    static void placement(Mc mc) throws Exception {
+        Object world = mc.world(), player = mc.player();
+        int slot = mc.selectedSlot(player);
+        mc.selectSlot(player, 1);
+        int id = mc.heldItem(player)[0];
+        check(id > 0 && id < 256, "block in slot two");
+        int x = (int)Math.floor(mc.x(player)), y = (int)Math.floor(mc.y(player)), z = (int)Math.floor(mc.z(player));
+        int[] air = null;
+        for (int dx = -2; dx <= 2 && air == null; dx++) for (int dz = -2; dz <= 2; dz++) {
+            if (Math.abs(dx) + Math.abs(dz) > 1 && mc.combined(mc.stateAt(world, x+dx, y, z+dz)) == 0) { air = new int[] {x+dx,y,z+dz}; break; }
+        }
+        check(air != null, "air in reach");
+        Method input = mc.method("KeyBinding", "setKeyBindState", "a", int.class, boolean.class);
+        boolean use = mc.keyDown("use");
+        try {
+            Tracker.reset();
+            Tracker.onTick(mc.x(player), mc.y(player), mc.z(player), true);
+            Recorder recorder = new Recorder();
+            recorder.tick(mc, 1000);
+            Tracker.onTakeOff();
+            check(!Tracker.isBridging(), "takeoff does not start timer");
+            mc.setState(world, air[0], air[1], air[2], mc.stateFor(id, 0));
+            Mc.call(input, null, mc.keyCode("use"), true);
+            recorder.tick(mc, 1001);
+            check(Tracker.hasFirstPlacement() && Tracker.isBridging(), "recorder forwarded placement");
+            recorder.tick(mc, 1002);
+            check(recorder.recording(), "automatic recorder started");
+            Method finish = Recorder.class.getDeclaredMethod("finish", Mc.class, String.class);
+            finish.setAccessible(true);
+            Path saved = (Path) finish.invoke(recorder, mc, "FAILED");
+            check(saved != null, "automatic replay saved");
+            double duration = Double.parseDouble(ReplayFile.read(saved).metadata.getProperty("time"));
+            check(duration > 0, "saved replay has nonzero duration");
+        } finally {
+            Mc.call(input, null, mc.keyCode("use"), use);
+            mc.setState(world, air[0], air[1], air[2], mc.stateFor(0, 0));
+            mc.selectSlot(player, slot);
+            Tracker.reset();
+        }
+    }
+    static void same(List<Object[]> a, List<Object[]> b) {
+        check(a.size() == b.size(), "GL cache shape");
+        for (int i=0; i<a.size(); i++) check(a.get(i)[2].equals(b.get(i)[2]), "GL cache restored: " + a.get(i)[0]);
+    }
+    static void check(boolean ok, String label) { if (!ok) throw new AssertionError(label); }
+}

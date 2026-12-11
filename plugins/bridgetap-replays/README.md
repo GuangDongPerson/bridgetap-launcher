@@ -69,3 +69,41 @@ and writes `bridgetap-replays-<version>.jar` there.
 agent, HUD, chat and replays jars the way the launcher's payload does. Vanilla uses the same
 obfuscated names as Badlion. Run it with `--help` for its options. Lunar's MCP names are handled by
 the same code but can only be tested in Lunar itself.
+
+Custom islands are drawn as block models in the world render pass. Auto-fit aligns their deck lips
+with the native start and finish, using the finish pressure plates to find the lane. Native full
+blocks become client-side barriers so collisions remain; finish plates stay visible. The recorder
+stores their original terrain states. Server block refreshes are masked again on subsequent ticks.
+
+On clients missing the normal HUD callback, replay controls, inputs, timeline and panels use the late
+EntityRenderer callback. The recorder supplies placement evidence when the controller callback is
+missing. A jump alone cannot start the timer; a nonpositive tracker time falls back to ticks since
+the first recorded placement, excluding the pre-roll.
+
+Keep intermediate files on a spacious drive:
+
+```powershell
+$env:TEMP = 'E:\xelun-build-tmp'
+$env:TMP = $env:TEMP
+python plugins/bridgetap-replays/build.py --build-dir E:/xelun-build-tmp/replays
+$env:CARGO_TARGET_DIR = 'E:\xelun-build-tmp\target'
+```
+
+`dev/Regression.java` checks the world transformer against the actual vanilla 1.8.9 class, its
+idempotency, placement-only tracker start, duration without pre-roll, and basic island geometry.
+Compile it with the built plugin, agent and chat jars on the classpath, then run
+`com.bridger.replays.Regression <path/to/1.8.9.jar>`.
+
+For integration testing, launch `dev/run189.py --work <isolated-folder> --natives <natives-folder>
+--server localhost:<test-port> --missing-hooks` (plus `--libs` if needed). This skips transformations
+of vanilla's `GuiIngame` and `PlayerControllerMP`, leaving the EntityRenderer hooks available.
+Use a private test server and inventory with a block in hotbar slot two.
+
+`dev/LiveChecks.java` is an attach agent for this isolated client. Compile it against the built
+plugin, agent and chat jars, package it with `Agent-Class: com.bridger.replays.LiveChecks`, then run
+`java dev/Attach.java <pid> <checks.jar> <absolute-checks.jar>`. It temporarily edits one client block
+and the use-key state, verifies recorder-to-tracker placement and a saved nonzero replay, renders
+the default island, checks GL cache restoration and HUD fallback, and exercises pause/speed/back/exit
+tools. Its result is written to the isolated plugin's `logs/live-checks.log`. It resets the test
+tracker and stops playback; never attach it to a real game session. Vanilla simulation does not
+replace a final check on Badlion and Lunar.

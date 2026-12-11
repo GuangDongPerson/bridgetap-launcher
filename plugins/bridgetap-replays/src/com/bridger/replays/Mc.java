@@ -41,6 +41,9 @@ final class Mc {
         {"KeyBinding", "net.minecraft.client.settings.KeyBinding", "avb"},
         {"GuiIngame", "net.minecraft.client.gui.GuiIngame", "avo"},
         {"Gui", "net.minecraft.client.gui.Gui", "avp"},
+        {"BlockRendererDispatcher", "net.minecraft.client.renderer.BlockRendererDispatcher", "bgd"},
+        {"AbstractTexture", "net.minecraft.client.renderer.texture.AbstractTexture", "bly"},
+        {"RenderHelper", "net.minecraft.client.renderer.RenderHelper", "avc"},
     };
 
     /** GameSettings key fields: {key, MCP name, obfuscated name}. */
@@ -486,6 +489,28 @@ final class Mc {
 
     boolean setState(Object world, int x, int y, int z, Object state) {
         return (Boolean) call(method("World", "setBlockState", "a", cls("BlockPos"), cls("IBlockState"), int.class), world, pos(x, y, z), state, 3);
+    }
+
+    // ---- block models in the world (island overlay) ---------------------------------------
+
+    /** GL name of the block texture atlas. */
+    int blockAtlas() {
+        Object map = call(method("Minecraft", "getTextureMapBlocks", "T"), mc);
+        return (Integer) call(method("AbstractTexture", "getGlTextureId", "b"), map);
+    }
+
+    /** Draws a block's model at the GL origin, as minecarts and endermen draw the block they carry. */
+    void renderBlockBrightness(Object state, float brightness) {
+        Object dispatcher = call(method("Minecraft", "getBlockRendererDispatcher", "ae"), mc);
+        call(method("BlockRendererDispatcher", "renderBlockBrightness", "a", cls("IBlockState"), float.class), dispatcher, state, brightness);
+    }
+
+    void itemLighting(boolean on) {
+        if (on) {
+            call(method("RenderHelper", "enableStandardItemLighting", "b"), null);
+        } else {
+            call(method("RenderHelper", "disableStandardItemLighting", "a"), null);
+        }
     }
 
     // ---- 2D text over the game -------------------------------------------------------------

@@ -13,20 +13,20 @@ import java.util.jar.JarFile;
 /**
  * Entry point of the BridgeTap Replays plugin.
  *
- * <p>The plugin installs no bytecode of its own. It registers a sink on the BridgeTap agent's hook
+ * <p>The plugin installs a world-render hook and registers a sink on the BridgeTap agent's hook
  * hub ({@code com.bridger.compat.boot.Hook}) and so receives the agent's hooks: the head of
  * {@code Minecraft.runTick} (site 1, with the Minecraft instance), the end of
  * {@code GuiIngame.renderGameOverlay} (site 0, for the playback bar) and the result of every
  * right-click on a block (site 2, for placements). That is why the descriptor requires the
  * {@code bridgetap} plugin.
  *
- * <p>Entry contracts: the launcher's payload calls {@link #agentmain(String)}; {@link #premain} is
+ * <p>Entry contracts: the native payload calls {@link #runNative()} and {@link #transformBytes}; {@link #premain} is
  * for {@code -javaagent} runs while developing.
  */
 public final class Plugin {
     private static final int SITE_GUI = 0;
     private static final int SITE_TICK = 1;
-    private static final int SITE_BLOCK = 2;
+    private static final int SITE_RENDERER = 3;
 
     private static volatile boolean started;
     private static Mc mc;
@@ -37,14 +37,32 @@ public final class Plugin {
     private static long tick;
     private static String toast;
     private static long toastUntil;
+    private static long lastGuiFrame;
 
     private Plugin() {}
 
+    /** Native payload entry; transformation is registered by the injector. */
+    public static void runNative() {
+        start("jvmti");
+    }
+
+    public static byte[] transformBytes(String name, byte[] bytes) {
+        return WorldHook.transform(name, bytes);
+    }
+
     public static void agentmain(String args) {
+        boolean resourcesPending = started && Store.selfJar == null;
         if (args != null && args.toLowerCase(java.util.Locale.ROOT).endsWith(".jar") && new File(args).isFile()) {
             Store.selfJar = new File(args);
         }
         start("payload");
+        if (resourcesPending && Store.selfJar != null) {
+            try {
+                Store.defaultIslands();
+            } catch (Exception failed) {
+                Log.warn("default islands could not be unpacked", failed);
+            }
+        }
     }
 
     public static void premain(String args, Instrumentation inst) {
@@ -119,7 +137,12 @@ public final class Plugin {
                     tick();
                 }
             } else if (site == SITE_GUI && mc != null) {
+                lastGuiFrame = System.nanoTime();
                 overlay();
+            } else if (site == WorldHook.SITE_WORLD && mc != null) {
+                islands.render(mc, self instanceof Number ? ((Number) self).floatValue() : 0);
+            } else if (site == SITE_RENDERER && mc != null && System.nanoTime() - lastGuiFrame > 500000000L) {
+                fallbackOverlay();
             }
         } catch (Throwable failed) {
             // a failure here must never take the hook sink (and the HUD with it) down
@@ -161,6 +184,7 @@ public final class Plugin {
             islands.forget();
             return;
         }
+        islands.tick(mc);
         if (playback != null) {
             if (playback.exitRequested()) {
                 stopPlayback();
@@ -186,6 +210,38 @@ public final class Plugin {
         if (toast != null && System.currentTimeMillis() < toastUntil) {
             int[] size = mc.screenSize();
             mc.drawText(toast, (size[0] - mc.textWidth(toast)) / 2f, playback != null ? 42 : 6, 0xFFFFFF);
+        }
+    }
+
+    /** The late EntityRenderer hook may still have the world's projection loaded. */
+    private static void fallbackOverlay() {
+        if (playback == null && !(recorder.recording() && recorder.manual())
+            && (toast == null || System.currentTimeMillis() >= toastUntil)) return;
+        Gl.init(mc.loader);
+        java.util.List<Object[]> cache = Gl.saveCache();
+        Gl.pushAttrib(Gl.GL_ALL_ATTRIB_BITS);
+        int mode = Gl.getInteger(0x0BA0); // GL_MATRIX_MODE
+        int[] size = mc.screenSize();
+        Gl.matrixMode(Gl.GL_PROJECTION);
+        Gl.pushMatrix();
+        Gl.loadIdentity();
+        Gl.ortho(0, size[0], size[1], 0, 1000, 3000);
+        Gl.matrixMode(Gl.GL_MODELVIEW);
+        Gl.pushMatrix();
+        Gl.loadIdentity();
+        Gl.translate(0, 0, -2000);
+        try {
+            Gl.disable(Gl.GL_DEPTH_TEST);
+            Gl.enable(Gl.GL_TEXTURE_2D);
+            Gl.color(1, 1, 1, 1);
+            overlay();
+        } finally {
+            Gl.popMatrix();
+            Gl.matrixMode(Gl.GL_PROJECTION);
+            Gl.popMatrix();
+            Gl.matrixMode(mode);
+            Gl.popAttrib();
+            Gl.restoreCache(cache);
         }
     }
 

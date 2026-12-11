@@ -77,6 +77,28 @@ final class BlockEdits {
         world = null;
     }
 
+    /** {x, y, z, original combined state} if this ledger changed the position, else null. */
+    int[] original(int x, int y, int z) {
+        return original.isEmpty() ? null : original.get(ReplayFile.Block.key(x, y, z));
+    }
+
+    /**
+     * The server put something else at a position this ledger changed (a resent chunk, a map reset):
+     * that becomes the state to restore, and the edit is applied again. Deliberately not counted in
+     * {@link #generation}: replacing one non-air block by another is never taken for a placement.
+     */
+    void reapply(Mc mc, Object world, int x, int y, int z, int id, int meta, int now) {
+        if (world != this.world || y < 0 || y > 255) {
+            return;
+        }
+        int[] entry = original.get(ReplayFile.Block.key(x, y, z));
+        if (entry == null) {
+            return;
+        }
+        entry[3] = now;
+        mc.setState(world, x, y, z, mc.stateFor(id, meta));
+    }
+
     /** Restores a single position if this ledger changed it. */
     void restoreOne(Mc mc, int x, int y, int z) {
         generation++;

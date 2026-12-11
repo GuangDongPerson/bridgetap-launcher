@@ -52,6 +52,12 @@ public final class DevPayload {
                     // not the bridgetap core
                 }
                 runNative.invoke(null);
+                try {
+                    // Give generic plugins their source jar for bundled resources, as deployment does.
+                    type.getMethod("agentmain", String.class).invoke(null, path);
+                } catch (NoSuchMethodException nativeOnly) {
+                    // Core plugins only expose runNative.
+                }
                 if (transform != null) {
                     transforms.add(transform);
                 }
@@ -65,17 +71,22 @@ public final class DevPayload {
         inst.addTransformer(new ClassFileTransformer() {
             @Override
             public byte[] transform(ClassLoader loader, String name, Class<?> redefined, ProtectionDomain domain, byte[] bytes) {
+                if ("1".equals(System.getenv("BRIDGETAP_DEV_MISSING_HOOKS"))
+                    && ("avo".equals(name) || "bda".equals(name))) {
+                    return null;
+                }
+                byte[] current = bytes;
                 for (Method m : chain) {
                     try {
-                        byte[] out = (byte[]) m.invoke(null, name, bytes);
+                        byte[] out = (byte[]) m.invoke(null, name, current);
                         if (out != null) {
-                            return out;
+                            current = out;
                         }
                     } catch (Throwable failed) {
                         System.out.println("[dev-payload] transform " + name + " failed: " + failed);
                     }
                 }
-                return null;
+                return current == bytes ? null : current;
             }
         }, true);
         List<Class<?>> targets = new ArrayList<>();
