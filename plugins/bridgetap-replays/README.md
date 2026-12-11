@@ -74,6 +74,13 @@ Custom islands are drawn as block models in the world render pass. Auto-fit alig
 with the native start and finish, using the finish pressure plates to find the lane. Native full
 blocks become client-side barriers so collisions remain; finish plates stay visible. The recorder
 stores their original terrain states. Server block refreshes are masked again on subsequent ticks.
+Only blocks whose actual collision box fills a complete cube may become barriers; slabs and other
+partial shapes keep their native collision. Failed auto-fit is reported instead of guessing an origin
+under the player. The world render hook must be installed before an island can be applied.
+
+Release 1.0.1 replaces the original 1.0.0 plugin in the installed plugin folder on launcher startup.
+Close Minecraft and restart the launcher to update a plugin already loaded into the JVM. The launcher
+refuses injection if the old jar is locked during an upgrade, rather than leaving two versions to scan.
 
 On clients missing the normal HUD callback, replay controls, inputs, timeline and panels use the late
 EntityRenderer callback. The recorder supplies placement evidence when the controller callback is

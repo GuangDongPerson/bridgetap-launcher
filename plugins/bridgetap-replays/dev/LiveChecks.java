@@ -96,6 +96,11 @@ public final class LiveChecks {
         Method input = mc.method("KeyBinding", "setKeyBindState", "a", int.class, boolean.class);
         boolean use = mc.keyDown("use");
         try {
+            mc.setState(world, air[0], air[1], air[2], mc.stateFor(1, 0));
+            check(mc.fullCollision(world, air[0], air[1], air[2]), "full stone collision detected");
+            mc.setState(world, air[0], air[1], air[2], mc.stateFor(44, 0));
+            check(!mc.fullCollision(world, air[0], air[1], air[2]), "slab must never become a full barrier");
+            mc.setState(world, air[0], air[1], air[2], mc.stateFor(0, 0));
             Tracker.reset();
             Tracker.onTick(mc.x(player), mc.y(player), mc.z(player), true);
             Recorder recorder = new Recorder();

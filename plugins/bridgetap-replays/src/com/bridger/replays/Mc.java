@@ -44,6 +44,7 @@ final class Mc {
         {"BlockRendererDispatcher", "net.minecraft.client.renderer.BlockRendererDispatcher", "bgd"},
         {"AbstractTexture", "net.minecraft.client.renderer.texture.AbstractTexture", "bly"},
         {"RenderHelper", "net.minecraft.client.renderer.RenderHelper", "avc"},
+        {"AxisAlignedBB", "net.minecraft.util.AxisAlignedBB", "aug"},
     };
 
     /** GameSettings key fields: {key, MCP name, obfuscated name}. */
@@ -455,6 +456,26 @@ final class Mc {
 
     Object stateAt(Object world, int x, int y, int z) {
         return call(method("World", "getBlockState", "p", cls("BlockPos")), world, pos(x, y, z));
+    }
+
+    /** A barrier is safe only when the original collision box is exactly a full block. */
+    boolean fullCollision(Object world, int x, int y, int z) {
+        try {
+            Object state = stateAt(world, x, y, z);
+            Object block = call(method("IBlockState", "getBlock", "c"), state);
+            Object box = call(method("Block", "getCollisionBoundingBox", "a", cls("World"), cls("BlockPos"), cls("IBlockState")),
+                block, world, pos(x, y, z), state);
+            if (box == null) return false;
+            String[] names = {"minX", "minY", "minZ", "maxX", "maxY", "maxZ"};
+            double[] expected = {x, y, z, x + 1, y + 1, z + 1};
+            for (int i = 0; i < names.length; i++) {
+                if (Math.abs(field("AxisAlignedBB", names[i], String.valueOf((char) ('a' + i))).getDouble(box) - expected[i]) > 1e-6)
+                    return false;
+            }
+            return true;
+        } catch (ReflectiveOperationException | RuntimeException unavailable) {
+            return false;
+        }
     }
 
     /** Packed {@code id << 4 | meta}; 0 is air. */

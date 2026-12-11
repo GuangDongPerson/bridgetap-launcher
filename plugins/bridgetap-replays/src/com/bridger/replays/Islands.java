@@ -77,6 +77,9 @@ final class Islands {
         if (world == null || player == null) {
             throw new IOException("Join a world first");
         }
+        if (!WorldHook.installed()) {
+            throw new IOException("World render hook unavailable: restart Minecraft and inject the updated plugin");
+        }
         clear(mc);
         IslandFit.Grid grid = grid(mc, world);
         IslandFit.Plan plan;
@@ -88,22 +91,17 @@ final class Islands {
             } catch (IllegalArgumentException | IllegalStateException unfit) {
                 summary = unfit.getMessage();
                 Log.info("island fit failed: " + unfit.getMessage());
+                throw new IOException("Island could not be aligned: " + summary + ". Stand on the start island and retry.", unfit);
             }
         }
         if (fit != null) {
             plan = fit.plan;
             summary = fit.summary;
         } else {
-            // nothing to align with: the attachment point goes under the feet, as before
-            int fx = at != null ? at[0] : (int) Math.floor(px);
-            int fy = at != null ? at[1] : (int) Math.floor(py + 1.0E-3);
-            int fz = at != null ? at[2] : (int) Math.floor(pz);
+            if (at == null) throw new IOException("No island alignment was found");
+            int fx = at[0], fy = at[1], fz = at[2];
             plan = new IslandFit.Plan(fx - template.anchorX, fy - template.anchorY, fz - template.anchorZ, 0, 0, 0, 0);
-            if (at != null) {
-                summary = "placed at " + fx + "," + fy + "," + fz;
-            } else {
-                summary = "not aligned (" + summary + "): placed under you";
-            }
+            summary = "placed at " + fx + "," + fy + "," + fz;
         }
         extraTurns = Math.floorMod(rotation, 4);
         turn = Math.floorMod(plan.rotation + extraTurns, 4);
@@ -212,6 +210,7 @@ final class Islands {
         for (IslandFit.Cell c : mask.cells) {
             int wanted;
             if (IslandFit.surface(c.id)) {
+                if (!mc.fullCollision(world, c.x, c.y, c.z)) continue;
                 wanted = BARRIER;
             } else if (noCollision(c.id)) {
                 wanted = 0;
@@ -278,7 +277,8 @@ final class Islands {
                 int now = mc.combined(mc.stateAt(world, c[0], c[1], c[2]));
                 // air means the server removed the block: never put a barrier where nothing stands
                 if (now >> 4 != c[3] && now != 0) {
-                    hidden.reapply(mc, world, c[0], c[1], c[2], c[3], 0, now);
+                    int wanted = c[3] == BARRIER && !mc.fullCollision(world, c[0], c[1], c[2]) ? now >> 4 : c[3];
+                    hidden.reapply(mc, world, c[0], c[1], c[2], wanted, wanted == c[3] ? 0 : now & 15, now);
                 }
             } catch (RuntimeException unloaded) {
                 // chunk not loaded right now

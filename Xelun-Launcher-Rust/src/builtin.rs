@@ -157,7 +157,9 @@ fn install(jar: &Path, dir: &Path, id: &str, raw: &Value) -> Result<(), String> 
             .map(|ext| ext.eq_ignore_ascii_case("jar"))
             == Some(true);
         if is_jar {
-            let _ = fs::remove_file(&path);
+            fs::remove_file(&path).map_err(|error| {
+                format!("Close Minecraft and restart the launcher to update {id}: cannot replace {}: {error}", path.display())
+            })?;
         }
     }
 
@@ -429,6 +431,39 @@ mod tests {
         );
         assert_eq!(third["kept"].as_array().map(|a| a.len()).unwrap_or(0), 1);
 
+        let _ = fs::remove_dir_all(&exe);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_locked_old_plugin_blocks_upgrade_until_the_game_closes() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let exe = scratch("upgrade-exe");
+        let root = scratch("upgrade-root");
+        let vendor = exe.join("vendor/launcher");
+        fs::create_dir_all(&vendor).unwrap();
+        let old = vendor.join("plugin-1.0.0.jar");
+        make_jar(&old, "1.0.0");
+        seed_at(&exe, &root);
+        let dir = root.join("bridgetap");
+        fs::write(dir.join("state.json"), "{\"enabled\":false}").unwrap();
+        fs::create_dir_all(dir.join("data")).unwrap();
+        fs::write(dir.join("data/replay.btreplay"), "keep").unwrap();
+        fs::remove_file(old).unwrap();
+        make_jar(&vendor.join("plugin-1.0.1.jar"), "1.0.1");
+        let held = fs::OpenOptions::new().read(true).share_mode(1)
+            .open(dir.join("plugin-1.0.0.jar")).unwrap();
+        let blocked = seed_at(&exe, &root);
+        assert_eq!(blocked["failed"].as_array().unwrap().len(), 1);
+        assert!(!dir.join("plugin-1.0.1.jar").exists(), "never leave two injectable versions");
+        assert_eq!(read_version(&dir.join("plugin.json")), "1.0.0");
+        drop(held);
+        let upgraded = seed_at(&exe, &root);
+        assert_eq!(upgraded["seeded"][0]["reason"], "upgrade");
+        assert_eq!(read_version(&dir.join("plugin.json")), "1.0.1");
+        assert!(!dir.join("plugin-1.0.0.jar").exists());
+        assert_eq!(fs::read_to_string(dir.join("state.json")).unwrap(), "{\"enabled\":false}");
+        assert_eq!(fs::read_to_string(dir.join("data/replay.btreplay")).unwrap(), "keep");
         let _ = fs::remove_dir_all(&exe);
         let _ = fs::remove_dir_all(&root);
     }
