@@ -26,6 +26,7 @@ Application screenshots :
 # For Plugin designing
 
 - If you wish to develop a plugin that can be loaded by the launcher, please follow this [Specification(Click to navigate)](https://github.com/GuangDongPerson/btl-plugins_store/blob/main/PLUGIN-SPEC.md)
+- If you wish to use ai to develop plugins that can be loaded by the launcher , you can refer to this. [How to design plugins with ai(Click to navigate)](https://github.com/GuangDongPerson/btl-plugins_store/blob/main/How%20to%20design%20plugins%20with%20ai%20agent%20(%E5%A6%82%E4%BD%95%E4%BD%BF%E7%94%A8ai%E5%B7%A5%E5%85%B7%E8%BF%9B%E8%A1%8C%E6%8F%92%E4%BB%B6%E5%BC%80%E5%8F%91).md)
 - These specifications may be updated at any time; please refer to the latest version.
 
 ## Requirements
