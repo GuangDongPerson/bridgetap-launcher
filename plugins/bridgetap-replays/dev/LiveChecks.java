@@ -91,7 +91,7 @@ public final class LiveChecks {
                         Plugin.stopPlayback();
                         stage = 3;
                         Mc.call(mc.method("Minecraft","displayGuiScreen","a",mc.cls("GuiScreen")),mc.mc,(Object)null);
-                        Mc.call(mc.method("KeyBinding","onTick","a",int.class),null,66);
+                        Mc.call(mc.method("KeyBinding","onTick","a",int.class),null,48);
                     } else if (stage == 3 && site == 3) {
                         Field mf=Plugin.class.getDeclaredField("menu"); mf.setAccessible(true);
                         InGameMenu menu=(InGameMenu)mf.get(null);
@@ -99,7 +99,7 @@ public final class LiveChecks {
                         Method overlay=Plugin.class.getDeclaredMethod("fallbackOverlay"); overlay.setAccessible(true); overlay.invoke(null);
                         Mc.call(mc.method("Minecraft","displayGuiScreen","a",mc.cls("GuiScreen")),mc.mc,(Object)null);
                         stage = 4;
-                        Files.write(output, "PASS: English; recorder first placement; native state preserved; mesh mask; glass culling; connected panes; POV hand; F8 library; GL cache; replay controls\n".getBytes("UTF-8"));
+                        Files.write(output, "PASS: English; recorder first placement; native state preserved; mesh mask; glass culling; connected panes; POV hand; B library; GL cache; replay controls\n".getBytes("UTF-8"));
                     }
                 } catch (Throwable failed) {
                     stage = 4;

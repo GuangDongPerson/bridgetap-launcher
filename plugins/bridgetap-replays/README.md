@@ -77,7 +77,7 @@ when chunk meshes rebuild. Its world states, slabs, stairs and collisions remain
 an overlay rebuilds the native mesh normally. Finish plates remain visible.
 
 Release 1.0.2 adds an English HUD, POV without the held item, coordinate labels above the replay player,
-and an in-game library: press **F8** or type **/btr menu**. Replays and islands can be selected and loaded
+and an in-game library: press **B** or type **/btr menu**. Replays and islands can be selected and loaded
 from the two tabs, with refresh and paging. The launcher defaults to English and provides **Share online**
 on each replay card. That button publishes to the web player's existing API (4 MiB limit), opens the
 public link and copies it to the clipboard when available. Listing files never publishes them.
@@ -122,3 +122,5 @@ Tracker chat summaries are disabled too. Manual recording confirmations and save
 The launcher's **Play on website** action uploads the selected replay and opens its dedicated web-player
 link directly; **Share online** additionally copies that link. Both report upload failures and prevent
 duplicate clicks while uploading. The website publishing limit remains 4 MiB.
+
+Release 1.0.4 uses **B** instead of F8 to open the in-game library. **B** or Escape closes it.

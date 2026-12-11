@@ -4,7 +4,7 @@ import java.nio.file.Path;
 import java.util.Collections;
 import java.util.List;
 
-/** F8 opens a normal Minecraft screen, keeping game input out of the server while browsing. */
+/** B opens a normal Minecraft screen, keeping game input out of the server while browsing. */
 final class InGameMenu {
     private Object screen;
     private Object binding;
@@ -18,11 +18,11 @@ final class InGameMenu {
         return screen != null && Mc.get(mc.field("Minecraft","currentScreen","m"),mc.mc) == screen;
     }
     void tick(Mc mc) {
-        boolean down = mc.held(66); // F8
+        boolean down = mc.held(48); // B
         boolean pressed = false;
         try {
             if (binding == null) binding = mc.cls("KeyBinding").getConstructor(String.class,int.class,String.class)
-                .newInstance("BridgeTap library",66,"BridgeTap");
+                .newInstance("BridgeTap library",48,"BridgeTap");
             pressed = (Boolean) Mc.call(mc.method("KeyBinding","isPressed","f"),binding);
         } catch (Exception unavailable) { pressed = down && !keyWasDown; }
         if ((requested || pressed || open(mc) && down && !keyWasDown) && mc.world() != null) {
@@ -86,7 +86,7 @@ final class InGameMenu {
         mc.drawRect(0,0,size[0],size[1],0xA0000000);
         mc.drawRect(left,top,left+width,top+238,0xF0151D2C);
         mc.drawText("§bBridgeTap §fLibrary",left+12,top+10,0xFFFFFF);
-        mc.drawText("§7F8 / Esc to close",left+width-115,top+10,0xFFFFFF);
+        mc.drawText("§7B / Esc to close",left+width-115,top+10,0xFFFFFF);
         if (button(mc,left+10,top+28,110,20,"Replays",!islands,mouse,click)) switchTab(false);
         if (button(mc,left+126,top+28,110,20,"Islands",islands,mouse,click)) switchTab(true);
         if (button(mc,left+width-100,top+28,90,20,"Refresh",false,mouse,click)) {
