@@ -21,6 +21,7 @@ mod inject;
 mod ipc;
 mod logtail;
 mod maintenance;
+mod media;
 mod net;
 mod plugins;
 mod presence;
@@ -1217,13 +1218,21 @@ fn set_window_glass(window: &tao::window::Window, surface: (u8, u8, u8, u8), gla
 
     // Undocumented, so it has to be declared by hand; `user32` exports it on every Windows 10+.
     // 没有文档，只能自己声明；Windows 10 以上的 `user32` 都导出它。
-    #[link(name = "user32")]
-    extern "system" {
-        fn SetWindowCompositionAttribute(
-            hwnd: isize,
-            data: *mut WindowCompositionAttributeData,
-        ) -> i32;
-    }
+    // Looked up at run time: MSVC's `user32.lib` has no import for this undocumented export (only
+    // MinGW's `libuser32.a` does), so a static declaration links with one toolchain and not the other.
+    // 运行时查找：MSVC 的 `user32.lib` 没有这个未公开导出的导入项（只有 MinGW 的 `libuser32.a` 有），
+    // 静态声明只能在其中一条工具链上链接成功。
+    type SetWca = unsafe extern "system" fn(isize, *mut WindowCompositionAttributeData) -> i32;
+    #[allow(non_snake_case)]
+    let SetWindowCompositionAttribute: SetWca = unsafe {
+        use windows::core::{s, w};
+        use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
+        let Ok(user32) = GetModuleHandleW(w!("user32.dll")) else { return };
+        match GetProcAddress(user32, s!("SetWindowCompositionAttribute")) {
+            Some(function) => std::mem::transmute::<_, SetWca>(function),
+            None => return,
+        }
+    };
 
     let hwnd = HWND(window.hwnd() as *mut std::ffi::c_void);
     unsafe {

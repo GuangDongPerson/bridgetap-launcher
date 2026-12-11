@@ -23,6 +23,7 @@ import * as motion from './ui/motion.js';
 import * as settingsView from './ui/settings-view.js';
 import * as pluginsView from './ui/plugins-view.js';
 import { renderStore } from './ui/store-view.js';
+import { renderMedia } from './ui/media-view.js';
 import { createDragController } from './ui/drag-drop.js';
 import { startOnboarding } from './ui/onboarding.js';
 import { openHudJoystick } from './ui/hud-joystick.js';
@@ -47,6 +48,8 @@ const refs = {
   viewPlugins: document.getElementById('viewPlugins'),
   viewPluginDetail: document.getElementById('viewPluginDetail'),
   viewStore: document.getElementById('viewStore'),
+  viewReplays: document.getElementById('viewReplays'),
+  viewIslands: document.getElementById('viewIslands'),
   viewSettings: document.getElementById('viewSettings'),
   viewAbout: document.getElementById('viewAbout'),
   pluginsGrid: document.getElementById('pluginsGrid'),
@@ -111,6 +114,8 @@ const refs = {
 
 const state = {
   targets: [],
+  /** Replays / islands pages: last listing per kind, the game's heartbeat, the replay search text. */
+  media: { replay: null, island: null, game: null, filter: '', timer: 0 },
   /**
    * Installed plugins, as last read from the store.
    *
@@ -1266,6 +1271,8 @@ const HEADER_COPY = {
   plugins: { eyebrow: 'PLUGINS · EXTENSIONS', headline: 'view.plugins.headline', subhead: null },
   'plugin-detail': { eyebrow: 'PLUGINS · EXTENSIONS', headline: 'view.pluginDetail.headline', subhead: null },
   store: { eyebrow: 'PLUGINS · STORE', headline: 'view.store.headline', subhead: null },
+  replays: { eyebrow: 'BRIDGETAP · REPLAYS', headline: 'view.replays.headline', subhead: null },
+  islands: { eyebrow: 'BRIDGETAP · ISLANDS', headline: 'view.islands.headline', subhead: null },
   settings: { eyebrow: 'SETTINGS · LAUNCHER & MOD', headline: 'view.settings.headline', subhead: null },
   about: { eyebrow: 'ABOUT · CREDITS', headlineText: { zh: '关于', en: 'About' }, subhead: null }
 };
@@ -1307,6 +1314,8 @@ function switchView(view) {
   refs.viewPlugins.classList.toggle('is-active', view === 'plugins');
   refs.viewPluginDetail.classList.toggle('is-active', view === 'plugin-detail');
   refs.viewStore.classList.toggle('is-active', view === 'store');
+  refs.viewReplays.classList.toggle('is-active', view === 'replays');
+  refs.viewIslands.classList.toggle('is-active', view === 'islands');
   refs.viewSettings.classList.toggle('is-active', view === 'settings');
   refs.viewAbout.classList.toggle('is-active', view === 'about');
   // The process counter and its rescan button belong to the device list; every other page showed a
@@ -1346,6 +1355,10 @@ function switchView(view) {
   if (view === 'plugin-detail') {
     paintPluginDetail();
   }
+  if (view === 'replays' || view === 'islands') {
+    void loadMedia(view === 'replays' ? 'replay' : 'island');
+  }
+  watchMedia(view === 'replays' || view === 'islands');
   if (view === 'settings') {
     void loadSettings();
   }
@@ -1436,6 +1449,120 @@ function pickModTarget(list) {
  * <p>每个动作（开关、写配置、导入、删除）都以这里收尾，而不是就地改网格：仓库才是事实来源，
  * 一个和自己目录对不上的格子比重画一次更糟。
  */
+/* ── Replays & islands · 回放与岛屿 ────────────────────────────── */
+
+function mediaKind() {
+  return state.view === 'islands' ? 'island' : 'replay';
+}
+
+async function loadMedia(kind) {
+  const [data, game] = await Promise.all([bridge.media.list(kind), bridge.media.game()]);
+  state.media[kind] = data && data.ok ? data : { installed: false, items: [] };
+  state.media.game = game || null;
+  paintMedia(kind);
+}
+
+function paintMedia(kind) {
+  if (mediaKind() !== kind || (state.view !== 'replays' && state.view !== 'islands')) {
+    return;
+  }
+  const host = kind === 'replay' ? refs.viewReplays : refs.viewIslands;
+  const data = state.media[kind] || { installed: true, items: [] };
+  renderMedia(host, kind, data, state.media.game, mediaHandlers(kind));
+}
+
+/* While a media page is open, follow the game's heartbeat (and new recordings) every few seconds.
+   Skipped while the user is typing a new name, which a repaint would throw away. */
+/* 媒体页打开期间每几秒跟一次游戏心跳（以及新录下的回放）。用户正在输入新名字时跳过，重绘会把它丢掉。 */
+function watchMedia(on) {
+  window.clearInterval(state.media.timer);
+  state.media.timer = 0;
+  if (!on) {
+    return;
+  }
+  state.media.timer = window.setInterval(() => {
+    const active = document.activeElement;
+    if (active && active.classList && active.classList.contains('media__rename')) {
+      return;
+    }
+    if (active && active.classList && active.classList.contains('media__search')) {
+      return;
+    }
+    void loadMedia(mediaKind());
+  }, 4000);
+}
+
+function mediaHandlers(kind) {
+  const fail = (result) => {
+    if (result && result.ok === false) {
+      toast(refs.toasts, { level: 'error', text: t('media.error', result.error || '') });
+      return true;
+    }
+    return false;
+  };
+  return {
+    filter: state.media.filter,
+    onFilter(text) {
+      state.media.filter = text;
+      paintMedia(kind);
+      const search = refs.viewReplays.querySelector('.media__search');
+      if (search) {
+        search.focus();
+        search.setSelectionRange(text.length, text.length);
+      }
+    },
+    async request(command) {
+      const result = await bridge.media.request(command);
+      if (result && result.error === 'plugin-missing') {
+        toast(refs.toasts, { level: 'error', text: t('media.missing.title') });
+        return;
+      }
+      if (!fail(result)) {
+        toast(refs.toasts, { level: 'success', text: t('media.sent') });
+      }
+    },
+    async rename(item, name) {
+      if (!fail(await bridge.media.rename(kind, item.file, name))) {
+        await loadMedia(kind);
+      }
+    },
+    async protect(item, on) {
+      if (!fail(await bridge.media.protect(item.file, on))) {
+        await loadMedia(kind);
+      }
+    },
+    async remove(item) {
+      const confirmed = await openModal({
+        title: t('media.deleteTitle'),
+        body: t('media.deleteBody', item.name),
+        okText: t('media.delete'),
+        cancelText: t('plugin.cancel'),
+        tone: 'danger'
+      });
+      if (confirmed && !fail(await bridge.media.remove(kind, item.file))) {
+        await loadMedia(kind);
+      }
+    },
+    reveal(item) {
+      void bridge.media.reveal(kind, item ? item.file : '');
+    },
+    webViewer(item) {
+      void bridge.media.webViewer(item.file);
+      toast(refs.toasts, { level: 'info', text: t('media.webOpened') });
+    },
+    async importFile() {
+      const result = await bridge.media.importFile(kind);
+      if (result && result.cancelled) {
+        return;
+      }
+      if (!fail(result)) {
+        toast(refs.toasts, { level: 'success', text: t('media.importedOk') });
+        await loadMedia(kind);
+      }
+    }
+  };
+}
+
 async function loadPlugins() {
   try {
     const snapshot = await bridge.listPlugins();
@@ -3282,7 +3409,8 @@ async function boot() {
   }
 
   const initialView = location.hash.replace('#', '');
-  if (initialView === 'log' || initialView === 'plugins' || initialView === 'settings' || initialView === 'about') {
+  if (initialView === 'log' || initialView === 'plugins' || initialView === 'settings' || initialView === 'about'
+    || initialView === 'replays' || initialView === 'islands') {
     switchView(initialView);
   } else if (initialView === 'store') {
     // A reload lands here after a language switch. The page is cheap to rebuild from a fresh fetch,

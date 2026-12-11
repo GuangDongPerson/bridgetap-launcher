@@ -133,3 +133,6 @@ __pycache__/
 
 # 工作区元数据 —— 本地开发笔记，不属于项目内容
 .workbuddy/
+
+# Replays plugin build output (the jar is copied into Xelun-Launcher-Rust/vendor/launcher)
+plugins/bridgetap-replays/build/

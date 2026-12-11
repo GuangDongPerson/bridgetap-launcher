@@ -1,0 +1,494 @@
+package com.bridger.replays;
+
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * Reflective view of the running Minecraft 1.8.9 client.
+ *
+ * <p>Two naming schemes exist in the clients the launcher supports: Lunar ships MCP names
+ * ({@code net.minecraft.client.Minecraft.thePlayer}), Badlion and vanilla ship Mojang's obfuscated
+ * names ({@code ave.h}). Every member below is listed under both names, resolved once from the
+ * {@code Minecraft} instance the tick hook hands us, and cached. Nothing is resolved by guessing: a
+ * missing member is reported by name and the feature that needs it is turned off.
+ */
+final class Mc {
+    private static final String[][] CLASSES = {
+        {"Minecraft", "net.minecraft.client.Minecraft", "ave"},
+        {"EntityPlayerSP", "net.minecraft.client.entity.EntityPlayerSP", "bew"},
+        {"WorldClient", "net.minecraft.client.multiplayer.WorldClient", "bdb"},
+        {"World", "net.minecraft.world.World", "adm"},
+        {"Entity", "net.minecraft.entity.Entity", "pk"},
+        {"EntityLivingBase", "net.minecraft.entity.EntityLivingBase", "pr"},
+        {"EntityPlayer", "net.minecraft.entity.player.EntityPlayer", "wn"},
+        {"EntityOtherPlayerMP", "net.minecraft.client.entity.EntityOtherPlayerMP", "bex"},
+        {"BlockPos", "net.minecraft.util.BlockPos", "cj"},
+        {"Vec3i", "net.minecraft.util.Vec3i", "df"},
+        {"Block", "net.minecraft.block.Block", "afh"},
+        {"IBlockState", "net.minecraft.block.state.IBlockState", "alz"},
+        {"ItemStack", "net.minecraft.item.ItemStack", "zx"},
+        {"Item", "net.minecraft.item.Item", "zw"},
+        {"InventoryPlayer", "net.minecraft.entity.player.InventoryPlayer", "wm"},
+        {"MovementInput", "net.minecraft.util.MovementInput", "beu"},
+        {"ServerData", "net.minecraft.client.multiplayer.ServerData", "bde"},
+        {"FontRenderer", "net.minecraft.client.gui.FontRenderer", "avn"},
+        {"ScaledResolution", "net.minecraft.client.gui.ScaledResolution", "avr"},
+        {"RegistryNamespaced", "net.minecraft.util.RegistryNamespaced", "cx"},
+    };
+
+    final Object mc;
+    final boolean mcp;
+    final ClassLoader loader;
+    private final Map<String, Class<?>> classes = new HashMap<>();
+    private final Map<String, Field> fields = new HashMap<>();
+    private final Map<String, Method> methods = new HashMap<>();
+
+    private Mc(Object mc, boolean mcp) {
+        this.mc = mc;
+        this.mcp = mcp;
+        this.loader = mc.getClass().getClassLoader();
+    }
+
+    /** Binds to the instance the tick hook passed in; null when it is not a Minecraft we know. */
+    static Mc bind(Object minecraft) {
+        if (minecraft == null) {
+            return null;
+        }
+        for (Class<?> type = minecraft.getClass(); type != null && type != Object.class; type = type.getSuperclass()) {
+            String name = type.getName();
+            if (name.equals(CLASSES[0][1])) {
+                return new Mc(minecraft, true).verified();
+            }
+            if (name.equals(CLASSES[0][2])) {
+                return new Mc(minecraft, false).verified();
+            }
+        }
+        Log.warn("tick hook passed " + minecraft.getClass().getName() + ", which is neither the MCP nor the obfuscated Minecraft class");
+        return null;
+    }
+
+    private Mc verified() {
+        try {
+            cls("Entity");
+            cls("World");
+            field("Minecraft", "thePlayer", "h");
+            field("Minecraft", "theWorld", "f");
+            Log.info("bound to " + mc.getClass().getName() + " (" + (mcp ? "MCP names, Lunar" : "obfuscated names, Badlion/vanilla") + ")");
+            return this;
+        } catch (RuntimeException failed) {
+            Log.warn("client binding failed: " + failed.getMessage());
+            return null;
+        }
+    }
+
+    // ---- lookup primitives -------------------------------------------------------------------
+
+    Class<?> cls(String key) {
+        Class<?> known = classes.get(key);
+        if (known != null) {
+            return known;
+        }
+        for (String[] row : CLASSES) {
+            if (row[0].equals(key)) {
+                String name = mcp ? row[1] : row[2];
+                try {
+                    Class<?> type = Class.forName(name, false, loader);
+                    classes.put(key, type);
+                    return type;
+                } catch (ClassNotFoundException missing) {
+                    throw new IllegalStateException("class " + key + " (" + name + ") not found");
+                }
+            }
+        }
+        throw new IllegalArgumentException("unknown class key " + key);
+    }
+
+    Field field(String owner, String mcpName, String obfName) {
+        String cacheKey = owner + "." + mcpName;
+        Field known = fields.get(cacheKey);
+        if (known != null) {
+            return known;
+        }
+        String name = mcp ? mcpName : obfName;
+        for (Class<?> type = cls(owner); type != null; type = type.getSuperclass()) {
+            try {
+                Field found = type.getDeclaredField(name);
+                found.setAccessible(true);
+                fields.put(cacheKey, found);
+                return found;
+            } catch (NoSuchFieldException next) {
+                // keep walking up
+            }
+        }
+        throw new IllegalStateException("field " + owner + "." + mcpName + " (" + name + ") not found");
+    }
+
+    Method method(String owner, String mcpName, String obfName, Class<?>... params) {
+        StringBuilder key = new StringBuilder(owner).append('.').append(mcpName).append('(');
+        for (Class<?> p : params) {
+            key.append(p.getName()).append(',');
+        }
+        String cacheKey = key.toString();
+        Method known = methods.get(cacheKey);
+        if (known != null) {
+            return known;
+        }
+        String name = mcp ? mcpName : obfName;
+        for (Class<?> type = cls(owner); type != null; type = type.getSuperclass()) {
+            try {
+                Method found = type.getDeclaredMethod(name, params);
+                found.setAccessible(true);
+                methods.put(cacheKey, found);
+                return found;
+            } catch (NoSuchMethodException next) {
+                // keep walking up
+            }
+        }
+        throw new IllegalStateException("method " + owner + "." + mcpName + " (" + name + ") not found");
+    }
+
+    static Object get(Field field, Object target) {
+        try {
+            return field.get(target);
+        } catch (IllegalAccessException denied) {
+            throw new IllegalStateException(denied);
+        }
+    }
+
+    static void set(Field field, Object target, Object value) {
+        try {
+            field.set(target, value);
+        } catch (IllegalAccessException denied) {
+            throw new IllegalStateException(denied);
+        }
+    }
+
+    static Object call(Method method, Object target, Object... args) {
+        try {
+            return method.invoke(target, args);
+        } catch (java.lang.reflect.InvocationTargetException thrown) {
+            Throwable cause = thrown.getCause();
+            if (cause instanceof RuntimeException) {
+                throw (RuntimeException) cause;
+            }
+            throw new IllegalStateException(cause);
+        } catch (IllegalAccessException denied) {
+            throw new IllegalStateException(denied);
+        }
+    }
+
+    // ---- game state ------------------------------------------------------------------------
+
+    Object player() {
+        return get(field("Minecraft", "thePlayer", "h"), mc);
+    }
+
+    Object world() {
+        return get(field("Minecraft", "theWorld", "f"), mc);
+    }
+
+    boolean singleplayer() {
+        return (Boolean) call(method("Minecraft", "isSingleplayer", "F"), mc);
+    }
+
+    String server() {
+        try {
+            if (singleplayer()) {
+                return "Singleplayer";
+            }
+            Object data = call(method("Minecraft", "getCurrentServerData", "D"), mc);
+            if (data == null) {
+                return "Multiplayer";
+            }
+            Object ip = get(field("ServerData", "serverIP", "b"), data);
+            return ip == null ? "Unknown server" : String.valueOf(ip);
+        } catch (RuntimeException unavailable) {
+            return "Unknown server";
+        }
+    }
+
+    Object renderViewEntity() {
+        return call(method("Minecraft", "getRenderViewEntity", "ac"), mc);
+    }
+
+    void setRenderViewEntity(Object entity) {
+        call(method("Minecraft", "setRenderViewEntity", "a", cls("Entity")), mc, entity);
+    }
+
+    // ---- entities ----------------------------------------------------------------------------
+
+    double d(Object entity, String mcpName, String obf) {
+        try {
+            return field("Entity", mcpName, obf).getDouble(entity);
+        } catch (IllegalAccessException denied) {
+            throw new IllegalStateException(denied);
+        }
+    }
+
+    float f(String owner, Object entity, String mcpName, String obf) {
+        try {
+            return field(owner, mcpName, obf).getFloat(entity);
+        } catch (IllegalAccessException denied) {
+            throw new IllegalStateException(denied);
+        }
+    }
+
+    void setF(String owner, Object entity, String mcpName, String obf, float value) {
+        try {
+            field(owner, mcpName, obf).setFloat(entity, value);
+        } catch (IllegalAccessException denied) {
+            throw new IllegalStateException(denied);
+        }
+    }
+
+    double x(Object e) { return d(e, "posX", "s"); }
+    double y(Object e) { return d(e, "posY", "t"); }
+    double z(Object e) { return d(e, "posZ", "u"); }
+    float yaw(Object e) { return f("Entity", e, "rotationYaw", "y"); }
+    float pitch(Object e) { return f("Entity", e, "rotationPitch", "z"); }
+    float prevYaw(Object e) { return f("Entity", e, "prevRotationYaw", "A"); }
+    float prevPitch(Object e) { return f("Entity", e, "prevRotationPitch", "B"); }
+    float headYaw(Object e) { return f("EntityLivingBase", e, "rotationYawHead", "aK"); }
+    float bodyYaw(Object e) { return f("EntityLivingBase", e, "renderYawOffset", "aI"); }
+    float swing(Object e) { return f("EntityLivingBase", e, "swingProgress", "az"); }
+    float limbAmount(Object e) { return f("EntityLivingBase", e, "limbSwingAmount", "aB"); }
+    float limbSwing(Object e) { return f("EntityLivingBase", e, "limbSwing", "aC"); }
+
+    boolean onGround(Object e) {
+        try {
+            return field("Entity", "onGround", "C").getBoolean(e);
+        } catch (IllegalAccessException denied) {
+            throw new IllegalStateException(denied);
+        }
+    }
+
+    boolean sneaking(Object e) {
+        return (Boolean) call(method("Entity", "isSneaking", "av"), e);
+    }
+
+    void setRotation(Object e, float yaw, float pitch, float prevYaw, float prevPitch) {
+        setF("Entity", e, "rotationYaw", "y", yaw);
+        setF("Entity", e, "rotationPitch", "z", pitch);
+        setF("Entity", e, "prevRotationYaw", "A", prevYaw);
+        setF("Entity", e, "prevRotationPitch", "B", prevPitch);
+    }
+
+    /** Teleport with no interpolation (prev == current). */
+    void placeAt(Object e, double x, double y, double z, float yaw, float pitch) {
+        call(method("Entity", "setPositionAndRotation", "a", double.class, double.class, double.class, float.class, float.class), e, x, y, z, yaw, pitch);
+        try {
+            field("Entity", "lastTickPosX", "P").setDouble(e, x);
+            field("Entity", "lastTickPosY", "Q").setDouble(e, y);
+            field("Entity", "lastTickPosZ", "R").setDouble(e, z);
+        } catch (IllegalAccessException denied) {
+            throw new IllegalStateException(denied);
+        }
+    }
+
+    /** Network-style move: the entity reaches the target on its next tick and renders interpolated. */
+    void moveTo(Object e, double x, double y, double z, float yaw, float pitch) {
+        call(method("Entity", "setPositionAndRotation2", "a", double.class, double.class, double.class, float.class, float.class, int.class, boolean.class), e, x, y, z, yaw, pitch, 1, false);
+    }
+
+    void setHeadYaw(Object e, float yaw) {
+        call(method("EntityLivingBase", "setRotationYawHead", "f", float.class), e, yaw);
+    }
+
+    void setSneaking(Object e, boolean sneaking) {
+        call(method("Entity", "setSneaking", "c", boolean.class), e, sneaking);
+    }
+
+    void setInvisible(Object e, boolean invisible) {
+        call(method("Entity", "setInvisible", "e", boolean.class), e, invisible);
+    }
+
+    void swingItem(Object e) {
+        call(method("EntityLivingBase", "swingItem", "bw"), e);
+    }
+
+    Object profile(Object player) {
+        return call(method("EntityPlayer", "getGameProfile", "cd"), player);
+    }
+
+    /** {id, damage} of the item in the player's hand, {0, 0} when empty. */
+    int[] heldItem(Object player) {
+        try {
+            Object inventory = get(field("EntityPlayer", "inventory", "bi"), player);
+            Object stack = call(method("InventoryPlayer", "getCurrentItem", "h"), inventory);
+            if (stack == null) {
+                return new int[] {0, 0};
+            }
+            Object item = call(method("ItemStack", "getItem", "b"), stack);
+            int id = (Integer) call(method("Item", "getIdFromItem", "b", cls("Item")), null, item);
+            int damage = (Integer) call(method("ItemStack", "getMetadata", "i"), stack);
+            return new int[] {Math.max(0, Math.min(32767, id)), Math.max(0, Math.min(65535, damage))};
+        } catch (RuntimeException unavailable) {
+            return new int[] {0, 0};
+        }
+    }
+
+    void setHeldItem(Object player, int id, int damage) {
+        try {
+            Object inventory = get(field("EntityPlayer", "inventory", "bi"), player);
+            Object[] main = (Object[]) get(field("InventoryPlayer", "mainInventory", "a"), inventory);
+            field("InventoryPlayer", "currentItem", "c").setInt(inventory, 0);
+            Object stack = null;
+            if (id > 0) {
+                Object item = call(method("Item", "getItemById", "b", int.class), null, id);
+                if (item != null) {
+                    Constructor<?> make = cls("ItemStack").getConstructor(cls("Item"), int.class, int.class);
+                    stack = make.newInstance(item, 1, damage);
+                }
+            }
+            main[0] = stack;
+        } catch (Exception unavailable) {
+            // cosmetic only
+        }
+    }
+
+    /** A client-only player entity in the current world, never sent to the server. */
+    Object spawnPlayer(int entityId, java.util.UUID uuid, String name, String skinValue, String skinSignature,
+                       double x, double y, double z, float yaw, float pitch) throws Exception {
+        Class<?> profileType = Class.forName("com.mojang.authlib.GameProfile", true, loader);
+        Object profile = profileType.getConstructor(java.util.UUID.class, String.class).newInstance(uuid, name);
+        if (skinValue != null && !skinValue.isEmpty()) {
+            try {
+                Class<?> propertyType = Class.forName("com.mojang.authlib.properties.Property", true, loader);
+                Object property = skinSignature != null && !skinSignature.isEmpty()
+                    ? propertyType.getConstructor(String.class, String.class, String.class).newInstance("textures", skinValue, skinSignature)
+                    : propertyType.getConstructor(String.class, String.class).newInstance("textures", skinValue);
+                Object properties = profileType.getMethod("getProperties").invoke(profile);
+                properties.getClass().getMethod("put", Object.class, Object.class).invoke(properties, "textures", property);
+            } catch (Exception skinless) {
+                Log.info("ghost skin unavailable: " + skinless);
+            }
+        }
+        Object world = world();
+        Object entity = cls("EntityOtherPlayerMP").getConstructor(cls("World"), profileType).newInstance(world, profile);
+        // positioned before it joins the world, so it lands in the right chunk's entity list
+        placeAt(entity, x, y, z, yaw, pitch);
+        call(method("WorldClient", "addEntityToWorld", "a", int.class, cls("Entity")), world, entityId, entity);
+        return entity;
+    }
+
+    void despawn(Object world, int entityId) {
+        try {
+            call(method("WorldClient", "removeEntityFromWorld", "e", int.class), world, entityId);
+        } catch (RuntimeException gone) {
+            // the world may already be unloaded
+        }
+    }
+
+    // ---- movement input (freeze the real player while a camera is detached) -----------------
+
+    Object movementInput(Object player) {
+        return get(field("EntityPlayerSP", "movementInput", "b"), player);
+    }
+
+    void setMovementInput(Object player, Object input) {
+        set(field("EntityPlayerSP", "movementInput", "b"), player, input);
+    }
+
+    Object inertInput() throws Exception {
+        Constructor<?> make = cls("MovementInput").getDeclaredConstructor();
+        make.setAccessible(true);
+        return make.newInstance();
+    }
+
+    /** {strafe, forward, jump?1:0, sneak?1:0} read from the keyboard-driven input object. */
+    float[] readInput(Object input) {
+        call(method("MovementInput", "updatePlayerMoveState", "a"), input);
+        try {
+            float strafe = field("MovementInput", "moveStrafe", "a").getFloat(input);
+            float forward = field("MovementInput", "moveForward", "b").getFloat(input);
+            boolean jump = field("MovementInput", "jump", "c").getBoolean(input);
+            boolean sneak = field("MovementInput", "sneak", "d").getBoolean(input);
+            return new float[] {strafe, forward, jump ? 1 : 0, sneak ? 1 : 0};
+        } catch (IllegalAccessException denied) {
+            throw new IllegalStateException(denied);
+        }
+    }
+
+    // ---- blocks ------------------------------------------------------------------------------
+
+    Object pos(int x, int y, int z) {
+        try {
+            return cls("BlockPos").getConstructor(int.class, int.class, int.class).newInstance(x, y, z);
+        } catch (Exception failed) {
+            throw new IllegalStateException(failed);
+        }
+    }
+
+    int[] coords(Object pos) {
+        return new int[] {
+            (Integer) call(method("Vec3i", "getX", "n"), pos),
+            (Integer) call(method("Vec3i", "getY", "o"), pos),
+            (Integer) call(method("Vec3i", "getZ", "p"), pos),
+        };
+    }
+
+    Object stateAt(Object world, int x, int y, int z) {
+        return call(method("World", "getBlockState", "p", cls("BlockPos")), world, pos(x, y, z));
+    }
+
+    /** Packed {@code id << 4 | meta}; 0 is air. */
+    int combined(Object state) {
+        Object block = call(method("IBlockState", "getBlock", "c"), state);
+        int id = (Integer) call(method("Block", "getIdFromBlock", "a", cls("Block")), null, block);
+        int meta = (Integer) call(method("Block", "getMetaFromState", "c", cls("IBlockState")), block, state);
+        return id << 4 | (meta & 15);
+    }
+
+    Object stateFor(int id, int meta) {
+        Object block = call(method("Block", "getBlockById", "c", int.class), null, id);
+        return call(method("Block", "getStateFromMeta", "a", int.class), block, meta);
+    }
+
+    /** {id, meta} for a registry key such as {@code minecraft:stone}; null when unknown. */
+    int[] blockByName(String key) {
+        Object block = call(method("Block", "getBlockFromName", "b", String.class), null, key);
+        if (block == null) {
+            return null;
+        }
+        int id = (Integer) call(method("Block", "getIdFromBlock", "a", cls("Block")), null, block);
+        return new int[] {id};
+    }
+
+    String blockName(int id) {
+        Object block = call(method("Block", "getBlockById", "c", int.class), null, id);
+        Object registry = get(field("Block", "blockRegistry", "c"), null);
+        Object key = call(method("RegistryNamespaced", "getNameForObject", "c", Object.class), registry, block);
+        return key == null ? null : key.toString();
+    }
+
+    boolean setState(Object world, int x, int y, int z, Object state) {
+        return (Boolean) call(method("World", "setBlockState", "a", cls("BlockPos"), cls("IBlockState"), int.class), world, pos(x, y, z), state, 3);
+    }
+
+    // ---- 2D text over the game -------------------------------------------------------------
+
+    int[] screenSize() {
+        try {
+            Object scaled = cls("ScaledResolution").getConstructor(cls("Minecraft")).newInstance(mc);
+            return new int[] {
+                (Integer) call(method("ScaledResolution", "getScaledWidth", "a"), scaled),
+                (Integer) call(method("ScaledResolution", "getScaledHeight", "b"), scaled),
+            };
+        } catch (Exception failed) {
+            throw new IllegalStateException(failed);
+        }
+    }
+
+    int textWidth(String text) {
+        Object font = get(field("Minecraft", "fontRendererObj", "k"), mc);
+        return (Integer) call(method("FontRenderer", "getStringWidth", "a", String.class), font, text);
+    }
+
+    void drawText(String text, float x, float y, int color) {
+        Object font = get(field("Minecraft", "fontRendererObj", "k"), mc);
+        call(method("FontRenderer", "drawStringWithShadow", "a", String.class, float.class, float.class, int.class), font, text, x, y, color);
+    }
+}
