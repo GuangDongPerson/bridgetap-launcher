@@ -136,3 +136,8 @@ loaded BlockRendererDispatcher. A bundled helper installs that hook through a se
 environment, preserving the injector's callbacks. The helper is extracted under the plugin's native
 directory with a content-derived filename. Missing world-render and island-masking hooks now report
 separate errors. The overlay still leaves server blocks and client collisions untouched.
+
+Release 1.0.6 removes the client-only replay ghost while viewing its POV instead of relying on
+invisibility, which can still show a translucent skin to teammates. Returning to free camera recreates
+the ghost at the current replay position with its skin, held item and sneak state. Seeking in POV
+keeps the ghost absent.

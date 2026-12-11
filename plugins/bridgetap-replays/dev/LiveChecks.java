@@ -76,8 +76,13 @@ public final class LiveChecks {
                         check(p != null, "fallback playback alive");
                         p.setMode(Playback.Camera.POV);
                         check(Plugin.hideReplayHand(), "POV hides held item");
+                        Field ghost = Playback.class.getDeclaredField("ghost"); ghost.setAccessible(true);
+                        check(ghost.get(p) == null, "POV removes ghost model instead of relying on invisibility");
+                        p.seek(10);
+                        check(ghost.get(p) == null, "seeking in POV keeps ghost absent");
                         p.setMode(Playback.Camera.FREE);
                         check(!Plugin.hideReplayHand(), "free camera restores hand policy");
+                        check(ghost.get(p) != null, "free camera restores recorded player");
                         Field pause = Playback.class.getDeclaredField("paused"); pause.setAccessible(true);
                         p.seek(10);
                         boolean was = pause.getBoolean(p); p.useSlot(1, false);

@@ -116,7 +116,7 @@ public final class Plugin {
         }
         started = true;
         english();
-        Log.info("BridgeTap Replays 1.0.5 starting via " + how + " (java " + System.getProperty("java.version") + ")");
+        Log.info("BridgeTap Replays 1.0.6 starting via " + how + " (java " + System.getProperty("java.version") + ")");
         try {
             Hook.addSink(new Hook.FrameSink() {
                 @Override

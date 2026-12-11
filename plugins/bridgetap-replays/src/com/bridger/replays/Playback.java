@@ -121,16 +121,7 @@ final class Playback {
         }
         applyBlocks(0);
         ReplayFile.Frame first = frames.get(0);
-        UUID ghostId;
-        try {
-            ghostId = UUID.fromString(replay.identity.uuid);
-        } catch (IllegalArgumentException bad) {
-            ghostId = UUID.randomUUID();
-        }
-        ghost = mc.spawnPlayer(GHOST_ID, ghostId, replay.identity.name, replay.identity.textureValue, replay.identity.textureSignature,
-            first.x, first.y, first.z, first.yaw, first.pitch);
-        mc.setHeadYaw(ghost, first.headYaw);
-        mc.setHeldItem(ghost, first.itemId, first.itemDamage);
+        spawnGhost(first);
         camera = mc.spawnPlayer(CAMERA_ID, UUID.randomUUID(), "camera", null, null, first.x, first.y, first.z, first.yaw, 0);
         mc.setInvisible(camera, true);
         freeze();
@@ -141,6 +132,20 @@ final class Playback {
             Log.warn(failed + " replay blocks could not be placed (chunks not loaded)");
         }
         Log.info("playing '" + title + "' (" + frames.size() + " ticks, " + blocks.size() + " blocks, " + jumps.size() + " jumps)");
+    }
+
+    private void spawnGhost(ReplayFile.Frame frame) throws Exception {
+        UUID ghostId;
+        try {
+            ghostId = UUID.fromString(replay.identity.uuid);
+        } catch (IllegalArgumentException bad) {
+            ghostId = UUID.randomUUID();
+        }
+        ghost = mc.spawnPlayer(GHOST_ID, ghostId, replay.identity.name, replay.identity.textureValue, replay.identity.textureSignature,
+            frame.x, frame.y, frame.z, frame.yaw, frame.pitch);
+        mc.setHeadYaw(ghost, frame.headYaw);
+        mc.setHeldItem(ghost, frame.itemId, frame.itemDamage);
+        mc.setSneaking(ghost, frame.sneaking);
     }
 
     boolean sameWorld() {
@@ -415,8 +420,10 @@ final class Playback {
         mode = next;
         if (next == Camera.POV) {
             // like the mod: the view stays on the camera (and its hotbar of tools), which now rides
-            // the recorded player's eyes; the player model is hidden so it does not fill the screen
-            mc.setInvisible(ghost, true);
+            // the recorded player's eyes. Invisibility can still render a translucent skin
+            // to teammates, so remove the client-only ghost completely while in POV.
+            mc.despawn(world, GHOST_ID);
+            ghost = null;
             ReplayFile.Frame p = pose();
             mc.placeAt(camera, p.x, p.y, p.z, p.yaw, p.pitch);
             mc.setHeadYaw(camera, p.headYaw);
@@ -438,7 +445,10 @@ final class Playback {
         mc.placeAt(camera, camX, camY, camZ, yaw, 22f);
         mc.setRotation(player, yaw, 22f, yaw, 22f);
         mode = Camera.FREE;
-        mc.setInvisible(ghost, false);
+        if (ghost == null) {
+            try { spawnGhost(pose()); }
+            catch (Exception failed) { throw new IllegalStateException("Could not restore replay player", failed); }
+        }
         mc.setRenderViewEntity(camera);
     }
 
@@ -590,18 +600,20 @@ final class Playback {
         int index = (int) Math.floor(cursor);
         ReplayFile.Frame a = frames.get(index);
         ReplayFile.Frame p = pose();
-        if (jump) {
-            mc.placeAt(ghost, p.x, p.y, p.z, a.yaw, a.pitch);
-        } else {
-            mc.moveTo(ghost, p.x, p.y, p.z, a.yaw, a.pitch);
+        if (ghost != null) {
+            if (jump) {
+                mc.placeAt(ghost, p.x, p.y, p.z, a.yaw, a.pitch);
+            } else {
+                mc.moveTo(ghost, p.x, p.y, p.z, a.yaw, a.pitch);
+            }
+            mc.setHeadYaw(ghost, a.headYaw);
+            mc.setSneaking(ghost, a.sneaking);
+            if (a.swing > 0 && (lastSwing == 0 || a.swing < lastSwing)) {
+                mc.swingItem(ghost);
+            }
+            lastSwing = a.swing;
+            mc.setHeldItem(ghost, a.itemId, a.itemDamage);
         }
-        mc.setHeadYaw(ghost, a.headYaw);
-        mc.setSneaking(ghost, a.sneaking);
-        if (a.swing > 0 && (lastSwing == 0 || a.swing < lastSwing)) {
-            mc.swingItem(ghost);
-        }
-        lastSwing = a.swing;
-        mc.setHeldItem(ghost, a.itemId, a.itemDamage);
         if (mode == Camera.POV) {
             if (jump) {
                 mc.placeAt(camera, p.x, p.y, p.z, a.yaw, a.pitch);
