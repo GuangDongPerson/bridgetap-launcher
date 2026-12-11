@@ -131,6 +131,7 @@ final class Gl {
     static void loadIdentity() { call("GL11", "glLoadIdentity", NONE); }
     static void ortho(double l, double r, double b, double t, double n, double f) { call("GL11", "glOrtho", DDDDDD, l, r, b, t, n, f); }
     static void translate(double x, double y, double z) { call("GL11", "glTranslated", DDD, x, y, z); }
+    static void scale(double x, double y, double z) { call("GL11", "glScaled", DDD, x, y, z); }
     static void rotate(float angle, float x, float y, float z) { call("GL11", "glRotatef", FFFF, angle, x, y, z); }
     static void color(float r, float g, float b, float a) { managed("color", "c", FFFF, r, g, b, a); }
     static void blendFunc(int s, int d) { managed("blendFunc", "b", II, s, d); }

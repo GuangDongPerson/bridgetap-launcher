@@ -115,7 +115,7 @@ const refs = {
 const state = {
   targets: [],
   /** Replays / islands pages: last listing per kind, the game's heartbeat, the replay search text. */
-  media: { replay: null, island: null, game: null, filter: '', timer: 0 },
+  media: { sharing: new Set(), replay: null, island: null, game: null, filter: '', timer: 0 },
   /**
    * Installed plugins, as last read from the store.
    *
@@ -1545,6 +1545,24 @@ function mediaHandlers(kind) {
     },
     reveal(item) {
       void bridge.media.reveal(kind, item ? item.file : '');
+    },
+    sharing: state.media.sharing,
+    async share(item) {
+      if (state.media.sharing.has(item.file)) return;
+      state.media.sharing.add(item.file);
+      paintMedia(kind);
+      try {
+        const result = await bridge.media.share(item.file);
+        if (fail(result)) return;
+        let copied = false;
+        try { await navigator.clipboard.writeText(result.url); copied = true; } catch (_) {}
+        toast(refs.toasts, { level: 'success', text: t(copied ? 'media.shared' : 'media.sharedOpen') });
+      } catch (error) {
+        toast(refs.toasts, { level: 'error', text: t('media.error', error.message) });
+      } finally {
+        state.media.sharing.delete(item.file);
+        paintMedia(kind);
+      }
     },
     webViewer(item) {
       void bridge.media.webViewer(item.file);

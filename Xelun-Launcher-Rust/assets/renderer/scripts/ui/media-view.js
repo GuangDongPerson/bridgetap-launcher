@@ -149,6 +149,10 @@ function replayCard(item, game, handlers) {
   here.disabled = !live;
   tools.append(play, here);
   tools.append(button(t('media.web'), '', () => handlers.webViewer(item), t('media.webHint')));
+  const sharing = handlers.sharing && handlers.sharing.has(item.file);
+  const share = button(t(sharing ? 'media.sharing' : 'media.share'), '', () => handlers.share(item), t('media.shareHint'));
+  share.disabled = !!sharing;
+  tools.append(share);
   const spacer = el('span', 'media__spacer');
   tools.append(spacer);
   tools.append(button(t('media.rename'), '', () => name.edit()));

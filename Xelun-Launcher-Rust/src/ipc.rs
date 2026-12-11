@@ -257,7 +257,7 @@ pub fn dispatch(app: &Shared, channel: &str, args: &[Value]) -> Value {
                 if raw.is_empty() { state.language.clone() } else { raw }
             };
             let index = state::i18n_index();
-            let default_locale = index["default"].as_str().unwrap_or("zh-CN").to_string();
+            let default_locale = index["default"].as_str().unwrap_or("en").to_string();
             let auto = requested == "auto";
             let code = if auto { default_locale.clone() } else { requested.clone() };
             json!({

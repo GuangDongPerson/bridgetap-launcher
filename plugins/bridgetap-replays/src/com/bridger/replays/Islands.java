@@ -18,14 +18,16 @@ import java.util.Map;
  * along the bridge lane.
  *
  * <p>The map's own islands are hidden the way the mod hides them, without touching how they play:
- * on the client only, their walkable full blocks become barriers (invisible, same full-block
- * collision) and loose decorations with no collision become air. Plates stay, because the finish is
- * detected from them. {@link #clear} puts every original block back.
+ * their faces are omitted when chunk meshes are rebuilt, preserving every server block and collision
+ * box. Finish plates stay visible. {@link #clear} rebuilds the native meshes normally.
  */
 final class Islands {
-    private static final int BARRIER = 166;
+    private volatile java.util.Set<Long> invisible = java.util.Collections.emptySet();
+    private Object overlayAccess;
+    private int[][] modelCells = new int[0][];
+    private int originX, originY, originZ;
+    private int[] nativeBounds;
 
-    private final BlockEdits hidden = new BlockEdits();
     private IslandFile island;
     private Path placedFile;
     private int extraTurns;
@@ -37,9 +39,6 @@ final class Islands {
     private Object[] states = new Object[0];
     private int turn;
     private int[] bounds;
-    /** Native cells to keep hidden: {x, y, z, wantedId}. */
-    private final List<int[]> masked = new ArrayList<>();
-    private int maskCursor;
 
     private int list;
     private int staleList;
@@ -65,8 +64,7 @@ final class Islands {
 
     /** Hidden native blocks keep their real state in replays recorded over them. */
     int originalState(int x, int y, int z, int state) {
-        int[] original = hidden.original(x, y, z);
-        return original == null ? state : original[3];
+        return state;
     }
 
     /** Returns {drawn blocks, skipped blocks}. */
@@ -77,7 +75,7 @@ final class Islands {
         if (world == null || player == null) {
             throw new IOException("Join a world first");
         }
-        if (!WorldHook.installed()) {
+        if (!WorldHook.installed() || !RenderHooks.maskInstalled) {
             throw new IOException("World render hook unavailable: restart Minecraft and inject the updated plugin");
         }
         clear(mc);
@@ -110,6 +108,7 @@ final class Islands {
 
         Map<String, int[]> ids = new HashMap<>();
         List<int[]> cellList = new ArrayList<>();
+        List<int[]> modelList = new ArrayList<>();
         List<Object> stateList = new ArrayList<>();
         int skipped = 0;
         int[] box = {Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE};
@@ -146,6 +145,7 @@ final class Islands {
             int[] p = IslandFit.rotate(b.x + ox, b.z + oz, template.anchorX, template.anchorZ, turn);
             int[] cell = {plan.x + p[0], plan.y + b.y + oy, plan.z + p[1]};
             cellList.add(cell);
+            modelList.add(new int[] {b.x + ox, b.y + oy, b.z + oz});
             stateList.add(state);
             box[0] = Math.min(box[0], cell[0]); box[1] = Math.min(box[1], cell[1]); box[2] = Math.min(box[2], cell[2]);
             box[3] = Math.max(box[3], cell[0]); box[4] = Math.max(box[4], cell[1]); box[5] = Math.max(box[5], cell[2]);
@@ -164,11 +164,15 @@ final class Islands {
         placedWorld = world;
         cells = cellList.toArray(new int[0][]);
         states = stateList.toArray();
+        modelCells = modelList.toArray(new int[0][]);
+        originX = plan.x; originY = plan.y; originZ = plan.z;
+        overlayAccess = mc.overlayAccess(modelCells, states);
+        refreshTerrain(mc);
         bounds = box;
         dirty = true;
         drawFailed = false;
         Log.info("island '" + template.name + "' " + summary + " - origin " + plan.x + "," + plan.y + "," + plan.z + " turn " + turn
-            + " (" + cells.length + " blocks drawn, " + skipped + " skipped, " + masked.size() + " native hidden)");
+            + " (" + cells.length + " blocks drawn, " + skipped + " skipped, " + invisible.size() + " native hidden)");
         return new int[] {cells.length, skipped};
     }
 
@@ -181,15 +185,14 @@ final class Islands {
     }
 
     void clear(Mc mc) {
-        hidden.restore(mc);
-        masked.clear();
+        invisible = java.util.Collections.emptySet();
+        refreshTerrain(mc);
         reset();
+        nativeBounds = null;
     }
 
     /** The world went away: nothing to restore, just drop everything. */
     void forget() {
-        hidden.forget();
-        masked.clear();
         reset();
         placedFile = null;
     }
@@ -197,6 +200,9 @@ final class Islands {
     private void reset() {
         island = null;
         placedWorld = null;
+        invisible = java.util.Collections.emptySet();
+        overlayAccess = null;
+        nativeBounds = null;
         cells = new int[0][];
         states = new Object[0];
         if (list != 0) {
@@ -206,32 +212,26 @@ final class Islands {
         drawn = false;
     }
 
-    private void hide(Mc mc, Object world, IslandFit.Mask mask) {
-        for (IslandFit.Cell c : mask.cells) {
-            int wanted;
-            if (IslandFit.surface(c.id)) {
-                if (!mc.fullCollision(world, c.x, c.y, c.z)) continue;
-                wanted = BARRIER;
-            } else if (noCollision(c.id)) {
-                wanted = 0;
-            } else {
-                continue;
-            }
-            masked.add(new int[] {c.x, c.y, c.z, wanted});
-            hidden.set(mc, world, c.x, c.y, c.z, wanted, 0);
-        }
+    boolean hides(Mc mc, Object position, Object access) {
+        if (access == overlayAccess || invisible.isEmpty()) return false;
+        int[] p = mc.coords(position);
+        return invisible.contains(IslandFit.key(p[0], p[1], p[2]));
     }
 
-    /** Loose decorations with no collision box: hiding them as air changes nothing physical. */
-    private static boolean noCollision(int id) {
-        switch (id) {
-            case 6: case 31: case 32: case 37: case 38: case 39: case 40: case 50: case 55: case 59: case 66: case 69:
-            case 75: case 76: case 77: case 83: case 104: case 105: case 106: case 115: case 131: case 132: case 141:
-            case 142: case 143: case 157: case 171: case 175: case 176: case 177:
-                return true;
-            default:
-                return false;
+    private void hide(Mc mc, Object world, IslandFit.Mask mask) {
+        java.util.Set<Long> next = new java.util.HashSet<>(invisible);
+        for (IslandFit.Cell c : mask.cells) {
+            if (c.id == 147 || c.id == 148 || c.id == 70 || c.id == 72) continue;
+            next.add(c.key());
+            if (nativeBounds == null) nativeBounds = new int[] {c.x,c.y,c.z,c.x,c.y,c.z};
+            nativeBounds[0] = Math.min(nativeBounds[0],c.x); nativeBounds[1] = Math.min(nativeBounds[1],c.y); nativeBounds[2] = Math.min(nativeBounds[2],c.z);
+            nativeBounds[3] = Math.max(nativeBounds[3],c.x); nativeBounds[4] = Math.max(nativeBounds[4],c.y); nativeBounds[5] = Math.max(nativeBounds[5],c.z);
         }
+        invisible = java.util.Collections.unmodifiableSet(next);
+    }
+
+    private void refreshTerrain(Mc mc) {
+        if (nativeBounds != null && mc.world() != null) mc.refreshTerrain(nativeBounds);
     }
 
     private static IslandFit.Grid grid(Mc mc, Object world) {
@@ -261,29 +261,7 @@ final class Islands {
      * bring the native blocks back. A slice of the hidden cells is checked every tick.
      */
     void tick(Mc mc) {
-        if (island == null || masked.isEmpty()) {
-            return;
-        }
-        Object world = mc.world();
-        if (world != placedWorld) {
-            forget();
-            return;
-        }
-        int n = Math.min(masked.size(), 256);
-        for (int i = 0; i < n; i++) {
-            maskCursor = (maskCursor + 1) % masked.size();
-            int[] c = masked.get(maskCursor);
-            try {
-                int now = mc.combined(mc.stateAt(world, c[0], c[1], c[2]));
-                // air means the server removed the block: never put a barrier where nothing stands
-                if (now >> 4 != c[3] && now != 0) {
-                    int wanted = c[3] == BARRIER && !mc.fullCollision(world, c[0], c[1], c[2]) ? now >> 4 : c[3];
-                    hidden.reapply(mc, world, c[0], c[1], c[2], wanted, wanted == c[3] ? 0 : now & 15, now);
-                }
-            } catch (RuntimeException unloaded) {
-                // chunk not loaded right now
-            }
-        }
+        if (island != null && mc.world() != placedWorld) forget();
     }
 
     // ---- drawing (world render pass, render thread) -------------------------------------------
@@ -331,20 +309,29 @@ final class Islands {
             Gl.enable(Gl.GL_TEXTURE_2D);
             Gl.enable(Gl.GL_DEPTH_TEST);
             Gl.depthMask(true);
-            Gl.disable(Gl.GL_CULL_FACE);
+            Gl.enable(Gl.GL_CULL_FACE);
             Gl.enable(Gl.GL_BLEND);
             Gl.blendFunc(Gl.GL_SRC_ALPHA, Gl.GL_ONE_MINUS_SRC_ALPHA);
             Gl.enable(Gl.GL_ALPHA_TEST);
             Gl.alphaFunc(Gl.GL_GREATER, 0.1f);
             Gl.enable(Gl.GL_RESCALE_NORMAL);
             Gl.color(1, 1, 1, 1);
-            mc.itemLighting(true);
-            lit = true;
-            Gl.translate(-cx, -cy, -cz);
+            Gl.disable(Gl.GL_LIGHTING);
+            Gl.translate(-cx + originX + island.anchorX, -cy + originY, -cz + originZ + island.anchorZ);
+            Gl.rotate(-turn * 90, 0, 1, 0);
+            Gl.translate(-island.anchorX, 0, -island.anchorZ);
             if (dirty || list == 0) {
                 compile(mc);
             }
             Gl.callList(list);
+            java.util.List<Integer> glass = new java.util.ArrayList<>();
+            for (int i = 0; i < states.length; i++) if (translucent(mc.combined(states[i]) >> 4)) glass.add(i);
+            final double viewX=cx, viewY=cy, viewZ=cz;
+            glass.sort((a,b2) -> Double.compare(distance(cells[b2],viewX,viewY,viewZ), distance(cells[a],viewX,viewY,viewZ)));
+            Gl.depthMask(false);
+            Gl.disable(Gl.GL_CULL_FACE);
+            mc.renderOverlayBatch(overlayAccess, modelCells, states, glass);
+            Gl.depthMask(true);
             drawn = true;
         } catch (RuntimeException failed) {
             drawFailed = true;
@@ -375,31 +362,19 @@ final class Islands {
             }
         }
         dirty = false;
-        int failed = 0;
         Gl.newList(list);
         try {
-            for (int i = 0; i < cells.length; i++) {
-                int[] c = cells[i];
-                Gl.pushMatrix();
-                try {
-                    // renderBlockBrightness turns its model 90 degrees about the block's corner;
-                    // undo that so the block keeps its own facing, then apply the island's turn
-                    Gl.translate(c[0] + .5, c[1], c[2] + .5);
-                    Gl.rotate(-turn * 90 - 90, 0, 1, 0);
-                    Gl.translate(-.5, 0, .5);
-                    mc.renderBlockBrightness(states[i], 1.0f);
-                } catch (RuntimeException skipped) {
-                    failed++;
-                } finally {
-                    Gl.popMatrix();
-                }
-            }
-        } finally {
-            Gl.endList();
-        }
-        if (failed > 0) {
-            Log.info("island overlay: " + failed + " block(s) could not be drawn");
-        }
+            java.util.List<Integer> opaque = new java.util.ArrayList<>();
+            for (int i = 0; i < states.length; i++) if (!translucent(mc.combined(states[i]) >> 4)) opaque.add(i);
+            mc.renderOverlayBatch(overlayAccess, modelCells, states, opaque);
+        } finally { Gl.endList(); }
+    }
+
+    private static boolean translucent(int id) {
+        return id == 20 || id == 95 || id == 102 || id == 160 || id == 79 || id == 174 || id == 8 || id == 9;
+    }
+    private static double distance(int[] c, double x, double y, double z) {
+        return (c[0]+.5-x)*(c[0]+.5-x)+(c[1]+.5-y)*(c[1]+.5-y)+(c[2]+.5-z)*(c[2]+.5-z);
     }
 
     private static double lerp(double from, double to, float t) {

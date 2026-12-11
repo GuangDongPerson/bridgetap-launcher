@@ -147,6 +147,31 @@ final class Playback {
         return mc.world() == world && mc.player() == player;
     }
 
+    boolean pov() { return mode == Camera.POV; }
+
+    void renderCoordinates(float partial) {
+        if (pov() || ghost == null) return;
+        ReplayFile.Frame f = pose();
+        Object view = mc.renderViewEntity();
+        if (view == null) return;
+        Gl.init(mc.loader);
+        java.util.List<Object[]> cache = Gl.saveCache();
+        Gl.pushAttrib(Gl.GL_ALL_ATTRIB_BITS);
+        Gl.pushMatrix();
+        try {
+            double x=mc.d(view,"lastTickPosX","P")+(mc.x(view)-mc.d(view,"lastTickPosX","P"))*partial;
+            double y=mc.d(view,"lastTickPosY","Q")+(mc.y(view)-mc.d(view,"lastTickPosY","Q"))*partial;
+            double z=mc.d(view,"lastTickPosZ","R")+(mc.z(view)-mc.d(view,"lastTickPosZ","R"))*partial;
+            Gl.translate(f.x-x, f.y-y+2.55, f.z-z);
+            Gl.rotate(-mc.yaw(view),0,1,0); Gl.rotate(mc.pitch(view),1,0,0);
+            Gl.scale(-.025,-.025,.025);
+            Gl.disable(Gl.GL_LIGHTING); Gl.enable(Gl.GL_TEXTURE_2D);
+            Gl.enable(Gl.GL_BLEND); Gl.blendFunc(Gl.GL_SRC_ALPHA,Gl.GL_ONE_MINUS_SRC_ALPHA);
+            String label=String.format(Locale.US,"X: %.3f  Y: %.3f  Z: %.3f",f.x,f.y,f.z);
+            mc.drawText(label,-mc.textWidth(label)/2f,0,0xFFFFFF);
+        } finally { Gl.popMatrix(); Gl.popAttrib(); Gl.restoreCache(cache); }
+    }
+
     /** The Exit tool was used; the plugin stops the replay on its next tick. */
     boolean exitRequested() {
         return exitRequested;

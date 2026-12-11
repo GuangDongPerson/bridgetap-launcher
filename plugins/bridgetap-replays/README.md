@@ -70,15 +70,18 @@ agent, HUD, chat and replays jars the way the launcher's payload does. Vanilla u
 obfuscated names as Badlion. Run it with `--help` for its options. Lunar's MCP names are handled by
 the same code but can only be tested in Lunar itself.
 
-Custom islands are drawn as block models in the world render pass. Auto-fit aligns their deck lips
-with the native start and finish, using the finish pressure plates to find the lane. Native full
-blocks become client-side barriers so collisions remain; finish plates stay visible. The recorder
-stores their original terrain states. Server block refreshes are masked again on subsequent ticks.
-Only blocks whose actual collision box fills a complete cube may become barriers; slabs and other
-partial shapes keep their native collision. Failed auto-fit is reported instead of guessing an origin
-under the player. The world render hook must be installed before an island can be applied.
+Custom islands are drawn in the world pass using a virtual block-access view. Neighbour states connect
+panes and cull the internal faces between glass blocks. Opaque geometry is cached; translucent blocks
+are sorted back to front and drawn without depth writes. The native island's block models are omitted
+when chunk meshes rebuild. Its world states, slabs, stairs and collisions remain untouched. Clearing
+an overlay rebuilds the native mesh normally. Finish plates remain visible.
 
-Release 1.0.1 replaces the original 1.0.0 plugin in the installed plugin folder on launcher startup.
+Release 1.0.2 adds an English HUD, POV without the held item, coordinate labels above the replay player,
+and an in-game library: press **F8** or type **/btr menu**. Replays and islands can be selected and loaded
+from the two tabs, with refresh and paging. The launcher defaults to English and provides **Share online**
+on each replay card. That button publishes to the web player's existing API (4 MiB limit), opens the
+public link and copies it to the clipboard when available. Listing files never publishes them.
+
 Close Minecraft and restart the launcher to update a plugin already loaded into the JVM. The launcher
 refuses injection if the old jar is locked during an upgrade, rather than leaving two versions to scan.
 
@@ -104,12 +107,11 @@ Compile it with the built plugin, agent and chat jars on the classpath, then run
 For integration testing, launch `dev/run189.py --work <isolated-folder> --natives <natives-folder>
 --server localhost:<test-port> --missing-hooks` (plus `--libs` if needed). This skips transformations
 of vanilla's `GuiIngame` and `PlayerControllerMP`, leaving the EntityRenderer hooks available.
-Use a private test server and inventory with a block in hotbar slot two.
+Use a private test server.
 
 `dev/LiveChecks.java` is an attach agent for this isolated client. Compile it against the built
 plugin, agent and chat jars, package it with `Agent-Class: com.bridger.replays.LiveChecks`, then run
-`java dev/Attach.java <pid> <checks.jar> <absolute-checks.jar>`. It temporarily edits one client block
-and the use-key state, verifies recorder-to-tracker placement and a saved nonzero replay, renders
+`java dev/Attach.java <pid> <checks.jar> <absolute-checks.jar>`. It temporarily edits one client block, hotbar slot and the use-key state, verifies recorder-to-tracker placement and a saved nonzero replay, renders
 the default island, checks GL cache restoration and HUD fallback, and exercises pause/speed/back/exit
 tools. Its result is written to the isolated plugin's `logs/live-checks.log`. It resets the test
 tracker and stops playback; never attach it to a real game session. Vanilla simulation does not

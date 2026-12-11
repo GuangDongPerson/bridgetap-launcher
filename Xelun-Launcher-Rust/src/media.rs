@@ -20,6 +20,45 @@ use serde_json::{json, Value};
 pub const PLUGIN_ID: &str = "bridgetap-replays";
 pub const WEB_VIEWER: &str = "https://bridgetap.vercel.app/replay";
 
+/// Publishing happens only after the user clicks Share online. Never upload during listing.
+pub fn share(file: &str) -> Value {
+    match share_to(file, "https://bridgetap.vercel.app/api/replay") {
+        Ok(url) => {
+            crate::winutil::open_external(&url);
+            json!({ "ok": true, "url": url })
+        }
+        Err(error) => json!({ "ok": false, "error": error }),
+    }
+}
+
+fn share_to(file: &str, endpoint: &str) -> Result<String, String> {
+    let path = resolve(Kind::Replay, file)?;
+    if fs::metadata(&path).map_err(|e| e.to_string())?.len() > 4 * 1024 * 1024 {
+        return Err("Published replays must be 4 MiB or smaller.".into());
+    }
+    let bytes = fs::read(&path).map_err(|e| e.to_string())?;
+    publish(&bytes, endpoint)
+}
+
+fn publish(bytes: &[u8], endpoint: &str) -> Result<String, String> {
+    let agent = crate::net::agent(std::time::Duration::from_secs(10), std::time::Duration::from_secs(30), "BridgeTap-Launcher");
+    let response = agent.post(endpoint).set("Content-Type", "application/octet-stream").send_bytes(bytes);
+    let response = match response {
+        Ok(response) => response,
+        Err(ureq::Error::Status(status, response)) => {
+            let detail = response.into_json::<Value>().ok().and_then(|v| v["error"].as_str().map(str::to_string));
+            return Err(detail.unwrap_or_else(|| format!("Publishing failed (HTTP {status}).")));
+        }
+        Err(error) => return Err(format!("Could not publish replay: {error}")),
+    };
+    let data: Value = response.into_json().map_err(|_| "Invalid publishing response".to_string())?;
+    let id = data["id"].as_str().unwrap_or("");
+    if id.len() != 36 || !id.bytes().enumerate().all(|(i,c)| {
+        if [8,13,18,23].contains(&i) { c == b'-' } else { c.is_ascii_digit() || (b'a'..=b'f').contains(&c) }
+    }) { return Err("The publishing service returned an invalid replay link.".into()); }
+    Ok(format!("{WEB_VIEWER}/{id}"))
+}
+
 #[derive(Clone, Copy, PartialEq)]
 pub enum Kind {
     Replay,
@@ -467,6 +506,34 @@ pub fn game_state() -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn publishing_checks_the_response_and_reports_storage_errors() {
+        use std::net::TcpListener;
+        for (status, body, expected) in [
+            (201, "{\"id\":\"11111111-2222-4333-a444-555555555555\"}", "https://bridgetap.vercel.app/replay/11111111-2222-4333-a444-555555555555"),
+            (503, "{\"error\":\"Replay storage is unavailable\"}", "Replay storage is unavailable"),
+            (201, "{\"id\":\"../../invalid\"}", "The publishing service returned an invalid replay link."),
+        ] {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let endpoint = format!("http://{}/api/replay", listener.local_addr().unwrap());
+            let server = std::thread::spawn(move || {
+                let (mut socket, _) = listener.accept().unwrap();
+                socket.set_read_timeout(Some(std::time::Duration::from_secs(3))).unwrap();
+                let mut request = Vec::new();
+                let mut byte = [0u8; 1];
+                while !request.ends_with(b"\r\n\r\n") { socket.read_exact(&mut byte).unwrap(); request.push(byte[0]); }
+                let headers = String::from_utf8(request).unwrap().to_lowercase();
+                assert!(headers.starts_with("post /api/replay "));
+                assert!(headers.contains("content-type: application/octet-stream"));
+                let mut payload = [0u8; 4]; socket.read_exact(&mut payload).unwrap(); assert_eq!(&payload, b"test");
+                write!(socket, "HTTP/1.1 {status} Result\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+            });
+            let result = publish(b"test", &endpoint);
+            assert_eq!(result.unwrap_or_else(|error| error), expected);
+            server.join().unwrap();
+        }
+    }
 
     #[test]
     fn manage_replay_files() {

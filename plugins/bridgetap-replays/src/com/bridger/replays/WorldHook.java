@@ -40,9 +40,11 @@ final class WorldHook {
         if (name == null || bytes == null) {
             return null;
         }
+        byte[] extra = RenderHooks.transform(name, bytes);
         if (!name.equals("bfk") && !name.equals("net/minecraft/client/renderer/EntityRenderer")) {
-            return null;
+            return extra;
         }
+        if (extra != null) bytes = extra;
         ClassNode node = new ClassNode();
         new ClassReader(bytes).accept(node, 0);
         int injected = 0;
@@ -81,7 +83,7 @@ final class WorldHook {
         }
         if (injected == 0) {
             Log.warn("world hook: no place found in " + name + " - islands cannot be drawn on this client");
-            return null;
+            return extra;
         }
         ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
         node.accept(writer);

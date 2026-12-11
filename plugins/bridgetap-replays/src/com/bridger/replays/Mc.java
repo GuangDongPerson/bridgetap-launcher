@@ -45,6 +45,12 @@ final class Mc {
         {"AbstractTexture", "net.minecraft.client.renderer.texture.AbstractTexture", "bly"},
         {"RenderHelper", "net.minecraft.client.renderer.RenderHelper", "avc"},
         {"AxisAlignedBB", "net.minecraft.util.AxisAlignedBB", "aug"},
+        {"IBlockAccess", "net.minecraft.world.IBlockAccess", "adq"},
+        {"Tessellator", "net.minecraft.client.renderer.Tessellator", "bfx"},
+        {"WorldRenderer", "net.minecraft.client.renderer.WorldRenderer", "bfd"},
+        {"DefaultVertexFormats", "net.minecraft.client.renderer.vertex.DefaultVertexFormats", "bms"},
+        {"VertexFormat", "net.minecraft.client.renderer.vertex.VertexFormat", "bmu"},
+        {"GuiScreen", "net.minecraft.client.gui.GuiScreen", "axu"},
     };
 
     /** GameSettings key fields: {key, MCP name, obfuscated name}. */
@@ -526,6 +532,53 @@ final class Mc {
         call(method("BlockRendererDispatcher", "renderBlockBrightness", "a", cls("IBlockState"), float.class), dispatcher, state, brightness);
     }
 
+    Object overlayAccess(int[][] cells, Object[] states) {
+        Map<Long, Object> blocks = new HashMap<>();
+        for (int i=0; i<cells.length; i++) blocks.put(IslandFit.key(cells[i][0],cells[i][1],cells[i][2]), states[i]);
+        Object air = stateFor(0,0), source = world();
+        return java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[] {cls("IBlockAccess")}, (proxy, method, args) -> {
+            String name = method.getName();
+            if (name.equals("toString")) return "BridgeTap overlay terrain";
+            if (name.equals("hashCode")) return System.identityHashCode(proxy);
+            if (name.equals("equals")) return proxy == args[0];
+            Object state = air;
+            if (args != null && args.length > 0 && cls("BlockPos").isInstance(args[0])) {
+                int[] p = coords(args[0]);
+                state = blocks.getOrDefault(IslandFit.key(p[0],p[1],p[2]), air);
+            }
+            if (method.getReturnType() == cls("IBlockState")) return state;
+            if (name.equals("getCombinedLight") || name.equals("b") && args != null && args.length == 2) return 0xF000F0;
+            if (name.equals("isAirBlock") || name.equals("d")) return state == air;
+            if (name.equals("getTileEntity") || name.equals("s")) return null;
+            try { return method.invoke(source, args); }
+            catch (Exception unavailable) {
+                if (method.getReturnType() == boolean.class) return false;
+                if (method.getReturnType() == int.class) return 0;
+                return null;
+            }
+        });
+    }
+
+    int renderOverlayBatch(Object access, int[][] cells, Object[] states, java.util.List<Integer> indices) {
+        if (indices.isEmpty()) return 0;
+        Object tess = call(method("Tessellator", "getInstance", "a"), null);
+        Object buffer = call(method("Tessellator", "getWorldRenderer", "c"), tess);
+        call(method("WorldRenderer", "setTranslation", "c", double.class,double.class,double.class), buffer,0d,0d,0d);
+        Object format = get(field("DefaultVertexFormats", "BLOCK", "a"), null);
+        call(method("WorldRenderer", "begin", "a", int.class,cls("VertexFormat")), buffer,7,format);
+        try {
+            Object renderer = call(method("Minecraft", "getBlockRendererDispatcher", "ae"), mc);
+            Method render = method("BlockRendererDispatcher", "renderBlock", "a", cls("IBlockState"),cls("BlockPos"),cls("IBlockAccess"),cls("WorldRenderer"));
+            for (int i : indices) call(render,renderer,states[i],pos(cells[i][0],cells[i][1],cells[i][2]),access,buffer);
+            return (Integer) call(method("WorldRenderer","getVertexCount","h"),buffer);
+        } finally { call(method("Tessellator", "draw", "b"), tess); }
+    }
+
+    void refreshTerrain(int[] b) {
+        call(method("World", "markBlockRangeForRenderUpdate", "b", int.class,int.class,int.class,int.class,int.class,int.class),
+            world(),b[0]-1,b[1]-1,b[2]-1,b[3]+1,b[4]+1,b[5]+1);
+    }
+
     void itemLighting(boolean on) {
         if (on) {
             call(method("RenderHelper", "enableStandardItemLighting", "b"), null);
@@ -620,6 +673,16 @@ final class Mc {
         } catch (Exception unavailable) {
             return false;
         }
+    }
+
+    int[] mousePosition() {
+        try {
+            Class<?> mouse=Class.forName("org.lwjgl.input.Mouse",false,loader);
+            int[] size=screenSize();
+            int width=field("Minecraft","displayWidth","d").getInt(mc), height=field("Minecraft","displayHeight","e").getInt(mc);
+            return new int[] {((Integer)mouse.getMethod("getX").invoke(null))*size[0]/Math.max(1,width),
+                size[1]-1-((Integer)mouse.getMethod("getY").invoke(null))*size[1]/Math.max(1,height)};
+        } catch(Exception failed) { return new int[] {-1,-1}; }
     }
 
     /** The text above the hotbar ("now playing" line), as the mod uses for replay status. */

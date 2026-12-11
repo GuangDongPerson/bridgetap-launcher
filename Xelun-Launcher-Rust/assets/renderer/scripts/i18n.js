@@ -23,11 +23,11 @@
  */
 
 const state = {
-  code: 'zh-CN',
+  code: 'en',
   requested: 'auto',
   auto: true,
   detected: '',
-  defaultLocale: 'zh-CN',
+  defaultLocale: 'en',
   locales: [],
   dict: {}
 };

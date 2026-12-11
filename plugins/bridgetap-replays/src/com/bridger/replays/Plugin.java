@@ -38,6 +38,7 @@ public final class Plugin {
     private static String toast;
     private static long toastUntil;
     private static long lastGuiFrame;
+    private static final InGameMenu menu = new InGameMenu();
 
     private Plugin() {}
 
@@ -48,6 +49,25 @@ public final class Plugin {
 
     public static byte[] transformBytes(String name, byte[] bytes) {
         return WorldHook.transform(name, bytes);
+    }
+
+    public static boolean hideNativeBlock(Object pos, Object access) {
+        Mc game = mc;
+        return game != null && islands.hides(game, pos, access);
+    }
+
+    public static boolean hideReplayHand() {
+        return playback != null && playback.pov();
+    }
+
+    private static void english() {
+        try {
+            if (!"en".equals(com.bridger.compat.Lang.locale()) || !"en".equals(com.bridger.compat.Config.language)) {
+                com.bridger.compat.Config.language = "en";
+                com.bridger.compat.Lang.load("en");
+                com.bridger.compat.Config.save();
+            }
+        } catch (Throwable unavailable) { /* agent may still be starting */ }
     }
 
     public static void agentmain(String args) {
@@ -94,7 +114,8 @@ public final class Plugin {
             return;
         }
         started = true;
-        Log.info("BridgeTap Replays 1.0.1 starting via " + how + " (java " + System.getProperty("java.version") + ")");
+        english();
+        Log.info("BridgeTap Replays 1.0.2 starting via " + how + " (java " + System.getProperty("java.version") + ")");
         try {
             Hook.addSink(new Hook.FrameSink() {
                 @Override
@@ -137,11 +158,14 @@ public final class Plugin {
                     tick();
                 }
             } else if (site == SITE_GUI && mc != null) {
+                menu.tick(mc);
                 lastGuiFrame = System.nanoTime();
                 overlay();
             } else if (site == WorldHook.SITE_WORLD && mc != null) {
                 islands.render(mc, self instanceof Number ? ((Number) self).floatValue() : 0);
+                if (playback != null) playback.renderCoordinates(self instanceof Number ? ((Number) self).floatValue() : 0);
             } else if (site == SITE_RENDERER && mc != null && System.nanoTime() - lastGuiFrame > 500000000L) {
+                menu.tick(mc);
                 fallbackOverlay();
             }
         } catch (Throwable failed) {
@@ -171,6 +195,8 @@ public final class Plugin {
     }
 
     private static void tick() {
+        english();
+        menu.tick(mc);
         tick++;
         if (tick % 60 == 1) {
             heartbeat();
@@ -211,11 +237,12 @@ public final class Plugin {
             int[] size = mc.screenSize();
             mc.drawText(toast, (size[0] - mc.textWidth(toast)) / 2f, playback != null ? 42 : 6, 0xFFFFFF);
         }
+        menu.render(mc);
     }
 
     /** The late EntityRenderer hook may still have the world's projection loaded. */
     private static void fallbackOverlay() {
-        if (playback == null && !(recorder.recording() && recorder.manual())
+        if (!menu.open(mc) && playback == null && !(recorder.recording() && recorder.manual())
             && (toast == null || System.currentTimeMillis() >= toastUntil)) return;
         Gl.init(mc.loader);
         java.util.List<Object[]> cache = Gl.saveCache();
@@ -261,6 +288,8 @@ public final class Plugin {
     static Islands islands() {
         return islands;
     }
+
+    static void openMenu() { menu.request(); }
 
     static void play(Path file, Boolean here) throws Exception {
         Mc game = mc();
@@ -366,6 +395,7 @@ public final class Plugin {
     }
 
     private static void handleRequest(String text) throws Exception {
+        if (text.equals("menu")) { menu.request(); return; }
         // play <file> | play-here <file> | island <file> | island@<0-3> <file>
         if (text.startsWith("play ") || text.startsWith("play-here ")) {
             boolean here = text.startsWith("play-here ");

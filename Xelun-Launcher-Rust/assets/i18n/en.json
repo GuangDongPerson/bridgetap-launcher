@@ -114,7 +114,7 @@
   "slot.9": "Border",
   "lang.auto": "Auto",
   "lang.en": "English",
-  "lang.zh_CN": "简体中文 (Simplified Chinese)",
+  "lang.zh_CN": "Chinese (Simplified)",
   "mod.enabled.label": "Show HUD",
   "mod.displayMode.label": "Display mode",
   "mod.displayMode.opt.ALL": "All",
@@ -411,5 +411,10 @@
   "media.error": "Failed: {0}",
   "media.deleteTitle": "Delete this file?",
   "media.deleteBody": "“{0}” will be deleted permanently.",
-  "media.importedOk": "Imported"
+  "media.importedOk": "Imported",
+  "media.share": "Share online",
+  "media.shareHint": "Publish this replay to the web player and get a public share link",
+  "media.sharing": "Uploading…",
+  "media.shared": "Published! Share link copied.",
+  "media.sharedOpen": "Published! Copy the share link from your browser."
 }

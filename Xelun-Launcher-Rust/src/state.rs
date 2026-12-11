@@ -823,7 +823,7 @@ fn read_i18n(relative: &str) -> Option<Vec<u8>> {
 
 pub fn i18n_index() -> Value {
     let raw = read_i18n("index.json").unwrap_or_default();
-    serde_json::from_slice(&raw).unwrap_or_else(|_| json!({ "default": "zh-CN", "locales": [] }))
+    serde_json::from_slice(&raw).unwrap_or_else(|_| json!({ "default": "en", "locales": [] }))
 }
 
 pub fn i18n_codes() -> Vec<String> {
@@ -843,7 +843,7 @@ pub fn i18n_codes() -> Vec<String> {
 /// 合并后的字典：请求的语言包叠在默认包之上，缺键时回退，而不是把键名画出来。
 pub fn i18n_pack(code: &str) -> Value {
     let index = i18n_index();
-    let fallback = index["default"].as_str().unwrap_or("zh-CN").to_string();
+    let fallback = index["default"].as_str().unwrap_or("en").to_string();
     let file_of = |code: &str| -> String {
         index["locales"]
             .as_array()

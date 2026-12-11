@@ -44,7 +44,7 @@ use wry::{PageLoadEvent, WebContext, WebViewBuilder, WebViewBuilderExtWindows};
 
 use state::Shared;
 
-const WINDOW_TITLE: &str = "Xelun · 启动器";
+const WINDOW_TITLE: &str = "Xelun · Launcher";
 
 pub enum UserEvent {
     Ipc { id: u64, channel: String, args: Vec<Value> },
@@ -823,6 +823,14 @@ fn handle_ipc(
         // freezes the window for as long as the network takes.
         // 另外两个 HTTP 通道，同样不在事件循环上跑：取目录是一次到 GitHub 的往返，下载是一次文件传输。
         // 放在事件循环线程上，网络花多久窗口就冻多久。
+        "media:share" => {
+            let file = args.first().and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let sender = proxy.clone();
+            std::thread::spawn(move || {
+                let payload = media::share(&file);
+                let _ = sender.send_event(UserEvent::Reply { id, payload });
+            });
+        }
         "store:catalog" | "store:install" => {
             let channel = channel.to_string();
             let url = args.first().and_then(|v| v.as_str()).unwrap_or("").to_string();

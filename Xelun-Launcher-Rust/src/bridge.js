@@ -146,6 +146,7 @@
       importFile: function (kind) { return send('media:import', [kind]); },
       importBytes: function (kind, name, base64) { return send('media:import-bytes', [kind, name, base64]); },
       reveal: function (kind, file) { return send('media:reveal', [kind, file || '']); },
+      share: function (file) { return send('media:share', [file]); },
       webViewer: function (file) { return send('media:web-viewer', [file || '']); },
       request: function (command) { return send('media:request', [command]); },
       game: function () { return send('media:game'); }

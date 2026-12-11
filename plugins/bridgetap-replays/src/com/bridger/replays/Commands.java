@@ -59,6 +59,10 @@ final class Commands {
             String sub = args.length == 0 ? "help" : args[0].toLowerCase(Locale.ROOT);
             String rest = args.length > 1 ? String.join(" ", Arrays.copyOfRange(args, 1, args.length)) : "";
             switch (sub) {
+                case "menu":
+                case "open":
+                    Plugin.openMenu();
+                    return;
                 case "list":
                 case "ls":
                     list(args.length > 1 ? parse(args[1], 1) : 1, reply);

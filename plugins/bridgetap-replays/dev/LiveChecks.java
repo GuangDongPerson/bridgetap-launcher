@@ -23,7 +23,7 @@ public final class LiveChecks {
             public void onItemUse(boolean ok, Object s, Object p, Object f, int site) {}
             public void onFrame(int site, Object self) {
                 if (site == 0) gui++;
-                if (stage >= 3) return;
+                if (stage >= 4) return;
                 try {
                     Mc mc = Plugin.mc();
                     if (mc.world() == null || mc.player() == null) return;
@@ -31,12 +31,29 @@ public final class LiveChecks {
                         Plugin.stopPlayback();
                         Plugin.recorder().discard();
                         placement(mc);
+                        int bx=(int)Math.floor(mc.x(mc.player())), by=(int)Math.floor(mc.y(mc.player()))-1, bz=(int)Math.floor(mc.z(mc.player()));
+                        int original=mc.combined(mc.stateAt(mc.world(),bx,by,bz));
                         Plugin.islands().place(mc, Store.defaultIslands().resolve("Default.btisland"), 0, null);
+                        check(mc.combined(mc.stateAt(mc.world(),bx,by,bz))==original,"native world state preserved");
                         stage = 1;
                     } else if (stage == 1 && site == WorldHook.SITE_WORLD) {
                         check(Plugin.islands().drawn(), "world island drawn");
+                        check("en".equals(com.bridger.compat.Lang.locale()), "overlay is English");
+                        check(RenderHooks.maskInstalled, "native mesh masking installed");
                         Gl.init(mc.loader);
                         List<Object[]> before = Gl.saveCache();
+                        int[][] glassCells = {{0,0,0},{1,0,0}};
+                        Object glass = mc.stateFor(20,0);
+                        Object[] glassStates = {glass,glass};
+                        Object glassAccess = mc.overlayAccess(glassCells,glassStates);
+                        check(mc.renderOverlayBatch(glassAccess,glassCells,glassStates,Arrays.asList(0,1)) == 40,
+                            "adjacent glass blocks omit internal faces");
+                        Object pane=mc.stateFor(102,0);
+                        Object paneAccess=mc.overlayAccess(glassCells,new Object[] {pane,pane});
+                        Object block=Mc.call(mc.method("IBlockState","getBlock","c"),pane);
+                        Object actual=Mc.call(mc.method("Block","getActualState","a",mc.cls("IBlockState"),mc.cls("IBlockAccess"),mc.cls("BlockPos")),
+                            block,pane,paneAccess,mc.pos(0,0,0));
+                        check(actual.toString().contains("east=true"),"glass panes connect to overlay neighbours");
                         Plugin.islands().render(mc, ((Number) self).floatValue());
                         same(before, Gl.saveCache());
                         List<Path> replays = Store.listReplays();
@@ -55,6 +72,10 @@ public final class LiveChecks {
                         Field pf = Plugin.class.getDeclaredField("playback"); pf.setAccessible(true);
                         Playback p = (Playback) pf.get(null);
                         check(p != null, "fallback playback alive");
+                        p.setMode(Playback.Camera.POV);
+                        check(Plugin.hideReplayHand(), "POV hides held item");
+                        p.setMode(Playback.Camera.FREE);
+                        check(!Plugin.hideReplayHand(), "free camera restores hand policy");
                         Field pause = Playback.class.getDeclaredField("paused"); pause.setAccessible(true);
                         p.seek(10);
                         boolean was = pause.getBoolean(p); p.useSlot(1, false);
@@ -69,10 +90,19 @@ public final class LiveChecks {
                         check(p.exitRequested(), "exit hotbar tool");
                         Plugin.stopPlayback();
                         stage = 3;
-                        Files.write(output, "PASS: recorder first placement; no GUI hook; island draw; GL cache restore; HUD fallback; pause/speed/back/exit tools\n".getBytes("UTF-8"));
+                        Mc.call(mc.method("Minecraft","displayGuiScreen","a",mc.cls("GuiScreen")),mc.mc,(Object)null);
+                        Mc.call(mc.method("KeyBinding","onTick","a",int.class),null,66);
+                    } else if (stage == 3 && site == 3) {
+                        Field mf=Plugin.class.getDeclaredField("menu"); mf.setAccessible(true);
+                        InGameMenu menu=(InGameMenu)mf.get(null);
+                        if(!menu.open(mc)) return;
+                        Method overlay=Plugin.class.getDeclaredMethod("fallbackOverlay"); overlay.setAccessible(true); overlay.invoke(null);
+                        Mc.call(mc.method("Minecraft","displayGuiScreen","a",mc.cls("GuiScreen")),mc.mc,(Object)null);
+                        stage = 4;
+                        Files.write(output, "PASS: English; recorder first placement; native state preserved; mesh mask; glass culling; connected panes; POV hand; F8 library; GL cache; replay controls\n".getBytes("UTF-8"));
                     }
                 } catch (Throwable failed) {
-                    stage = 3;
+                    stage = 4;
                     try {
                         java.io.StringWriter out = new java.io.StringWriter(); failed.printStackTrace(new java.io.PrintWriter(out));
                         Files.write(output, ("FAIL: " + out).getBytes("UTF-8"));
@@ -84,6 +114,8 @@ public final class LiveChecks {
     static void placement(Mc mc) throws Exception {
         Object world = mc.world(), player = mc.player();
         int slot = mc.selectedSlot(player);
+        Object savedStack = mc.hotbarStacks(player)[1];
+        mc.hotbarStacks(player)[1] = mc.tool(24, "Test block");
         mc.selectSlot(player, 1);
         int id = mc.heldItem(player)[0];
         check(id > 0 && id < 256, "block in slot two");
@@ -123,6 +155,7 @@ public final class LiveChecks {
             Mc.call(input, null, mc.keyCode("use"), use);
             mc.setState(world, air[0], air[1], air[2], mc.stateFor(0, 0));
             mc.selectSlot(player, slot);
+            mc.hotbarStacks(player)[1] = savedStack;
             Tracker.reset();
         }
     }
