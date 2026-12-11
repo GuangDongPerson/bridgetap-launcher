@@ -44,6 +44,7 @@ def main():
     p.add_argument("--no-attach", action="store_true")
     p.add_argument("--server", help="host:port to join directly (skips the menus)")
     p.add_argument("--missing-hooks", action="store_true", help="simulate missing vanilla HUD and placement hooks")
+    p.add_argument("--native-targets", action="store_true", help="reproduce the native injector's fixed core target list")
     p.add_argument("--attach-only", type=int, help="attach to an already running client with this pid")
     a = p.parse_args()
 
@@ -72,6 +73,8 @@ def main():
     env = dict(os.environ, LOCALAPPDATA=local)
     if a.missing_hooks:
         env["BRIDGETAP_DEV_MISSING_HOOKS"] = "1"
+    if a.native_targets:
+        env["BRIDGETAP_DEV_NATIVE_TARGETS"] = "1"
     if a.attach_only:
         attach(a, work, env, a.attach_only, 0)
         return

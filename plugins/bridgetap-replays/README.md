@@ -64,6 +64,9 @@ python plugins/bridgetap-replays/build.py
 
 It compiles with `javac --release 8` against the agent jar in `Xelun-Launcher-Rust/vendor/launcher`
 and writes `bridgetap-replays-<version>.jar` there.
+The build also compiles the bundled x64 JNI/JVMTI helper using MSVC Build Tools and the Windows SDK.
+Alternatively, pass `--native-dll <path/to/render-hooks.dll>` to package a prebuilt helper.
+Native intermediate files stay under `--build-dir`, alongside the Java classes.
 
 `dev/run189.py` starts an isolated vanilla 1.8.9 client, with its own `LOCALAPPDATA`, and attaches the
 agent, HUD, chat and replays jars the way the launcher's payload does. Vanilla uses the same
@@ -108,6 +111,9 @@ For integration testing, launch `dev/run189.py --work <isolated-folder> --native
 --server localhost:<test-port> --missing-hooks` (plus `--libs` if needed). This skips transformations
 of vanilla's `GuiIngame` and `PlayerControllerMP`, leaving the EntityRenderer hooks available.
 Use a private test server.
+Add `--native-targets` to reproduce the production injector's fixed eight-class target list.
+This verifies that the plugin installs its block-renderer hook independently, rather than relying
+on the development harness to retransform additional classes.
 
 `dev/LiveChecks.java` is an attach agent for this isolated client. Compile it against the built
 plugin, agent and chat jars, package it with `Agent-Class: com.bridger.replays.LiveChecks`, then run
@@ -124,3 +130,9 @@ link directly; **Share online** additionally copies that link. Both report uploa
 duplicate clicks while uploading. The website publishing limit remains 4 MiB.
 
 Release 1.0.4 uses **B** instead of F8 to open the in-game library. **B** or Escape closes it.
+
+Release 1.0.5 fixes island loading with the production injector: its target list omitted the already
+loaded BlockRendererDispatcher. A bundled helper installs that hook through a separate JVMTI
+environment, preserving the injector's callbacks. The helper is extracted under the plugin's native
+directory with a content-derived filename. Missing world-render and island-masking hooks now report
+separate errors. The overlay still leaves server blocks and client collisions untouched.

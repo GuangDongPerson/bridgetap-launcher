@@ -40,6 +40,8 @@ public final class LiveChecks {
                         check(Plugin.islands().drawn(), "world island drawn");
                         check("en".equals(com.bridger.compat.Lang.locale()), "overlay is English");
                         check(RenderHooks.maskInstalled, "native mesh masking installed");
+                        if ("1".equals(System.getenv("BRIDGETAP_DEV_NATIVE_TARGETS")))
+                            check(NativeHooks.problem() == null,"dedicated native renderer retransform succeeded");
                         Gl.init(mc.loader);
                         List<Object[]> before = Gl.saveCache();
                         int[][] glassCells = {{0,0,0},{1,0,0}};

@@ -75,9 +75,9 @@ final class Islands {
         if (world == null || player == null) {
             throw new IOException("Join a world first");
         }
-        if (!WorldHook.installed() || !RenderHooks.maskInstalled) {
-            throw new IOException("World render hook unavailable: restart Minecraft and inject the updated plugin");
-        }
+        if (!WorldHook.installed()) throw new IOException("3D world render hook unavailable on this client - see plugin log");
+        NativeHooks.ensure();
+        if (!RenderHooks.maskInstalled) throw new IOException("Island masking hook unavailable: " + NativeHooks.problem());
         clear(mc);
         IslandFit.Grid grid = grid(mc, world);
         IslandFit.Plan plan;

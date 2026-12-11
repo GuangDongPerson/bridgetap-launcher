@@ -21,6 +21,14 @@ import java.util.zip.ZipEntry;
  * {@code agentmain(String)} (generic contract). Agent args: plugin jars separated by {@code ;}.
  */
 public final class DevPayload {
+    private static boolean target(String name) {
+        if (!"1".equals(System.getenv("BRIDGETAP_DEV_NATIVE_TARGETS"))) return true;
+        return java.util.Arrays.asList("ave","avo","bda","bfw","bfk","bew","pr","org/lwjgl/opengl/Display",
+            "net/minecraft/client/Minecraft","net/minecraft/client/gui/GuiIngame",
+            "net/minecraft/client/multiplayer/PlayerControllerMP","net/minecraft/client/entity/EntityPlayerSP",
+            "net/minecraft/entity/EntityLivingBase","net/minecraft/client/shader/Framebuffer",
+            "net/minecraft/client/renderer/EntityRenderer").contains(name);
+    }
     public static void agentmain(String args, Instrumentation inst) throws Exception {
         List<Method> transforms = new ArrayList<>();
         for (String path : args.split(";")) {
@@ -71,6 +79,7 @@ public final class DevPayload {
         inst.addTransformer(new ClassFileTransformer() {
             @Override
             public byte[] transform(ClassLoader loader, String name, Class<?> redefined, ProtectionDomain domain, byte[] bytes) {
+                if (!target(name)) return null;
                 if ("1".equals(System.getenv("BRIDGETAP_DEV_MISSING_HOOKS"))
                     && ("avo".equals(name) || "bda".equals(name))) {
                     return null;
@@ -91,7 +100,7 @@ public final class DevPayload {
         }, true);
         List<Class<?>> targets = new ArrayList<>();
         for (Class<?> c : inst.getAllLoadedClasses()) {
-            if (c.getClassLoader() != null && inst.isModifiableClass(c) && !c.getName().contains(".")) {
+            if (c.getClassLoader() != null && inst.isModifiableClass(c) && !c.getName().contains(".") && target(c.getName())) {
                 targets.add(c);
             }
             if ("org.lwjgl.opengl.Display".equals(c.getName())) {

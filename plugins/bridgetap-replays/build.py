@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+import importlib.util
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -44,6 +45,7 @@ def main():
     parser.add_argument("--java-home")
     parser.add_argument("--build-dir", help="directory for classes and jar (use a drive with free space)")
     parser.add_argument("--no-vendor", action="store_true", help="do not copy the jar into vendor/launcher")
+    parser.add_argument("--native-dll", help="prebuilt x64 renderer helper (otherwise built with MSVC)")
     args = parser.parse_args()
 
     with open(os.path.join(HERE, "resources", "plugin.json"), encoding="utf-8") as f:
@@ -62,6 +64,14 @@ def main():
     os.makedirs(classes)
 
     javac = find_javac(args.java_home)
+    if args.native_dll:
+        native_dll = args.native_dll
+    else:
+        spec = importlib.util.spec_from_file_location("renderer_native_build", os.path.join(HERE, "native", "build.py"))
+        native_build = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(native_build)
+        java_home = os.path.dirname(os.path.dirname(javac))
+        native_dll = native_build.build(java_home, os.path.join(out, "native"))
     subprocess.check_call([javac, "--release", "8", "-encoding", "UTF-8", "-Xlint:-options",
                            "-cp", classpath, "-d", classes] + sources)
 
@@ -77,6 +87,7 @@ def main():
     os.close(fd)
     with zipfile.ZipFile(temp, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("META-INF/MANIFEST.MF", manifest)
+        z.write(native_dll, "native/windows-x86_64/render-hooks.dll")
         for base, _, files in os.walk(classes):
             for name in sorted(files):
                 full = os.path.join(base, name)
