@@ -47,6 +47,11 @@ Application screenshots :
 - **Customizable display**: position, scale, background, shadow, individual element colors, chat output, and a `LAST_TURN` mode showing only the latest jump and turn coordinates.
 - **Opening detection**: 3-tick 1.0 Flat，4-tick 1.05 Flat, 5-tick 1.1 Flat , 6-tick 1.15 Flat , 5b Late & 6b Late ,hold speed&tap speed
 - **Bridge measurements**: the gap between platform edges and their height difference, when the recording contains the required data.
+- **Replays** (built-in plugin `bridgetap-replays`): every bridge run is recorded automatically (`/btr rec` for a manual recording) as a `.btreplay` file, compatible with the BridgeTap mod and its [web player](https://bridgetap.vercel.app/replay). Play one back in game with a ghost player, a free / first-person / third-person camera, seeking and speed control (`/btr`, or the arrow keys, Right Shift and End while it plays).
+- **Custom islands**: place any `.btisland` (the seven BridgeTap default islands are included) under your feet with `/island place`, rotate or clear it, and save the blocks around you as a new island with `/island save <name>`. Islands and replay blocks are client-side only.
+- **Replays and Islands tabs** in the launcher: list, search, rename, keep, import and delete files, open the web player, and play a replay or place an island in the running game with one click.
+
+See [plugins/bridgetap-replays/README.md](plugins/bridgetap-replays/README.md) for the commands and file layout.
 
 ## Build
 
@@ -59,6 +64,9 @@ python scripts/make-portable.py          # -> dist/Xelun-Launcher-<version>.exe 
 Packaging is a folder copy, not an installer: the exe, `WebView2Loader.dll` and `vendor/launcher/`
 travel together and `dist/` holds the finished folder plus a zip. There is no Node, no Electron and no
 `npm install` anywhere in the build any more.
+
+The replays plugin is built from `plugins/bridgetap-replays` with `python plugins/bridgetap-replays/build.py`
+(needs a JDK 9+ for `javac --release 8`); it writes the jar into `vendor/launcher/`.
 
 `vendor/launcher/` is checked in, so a build needs nothing but this repository. Those files are
 binaries by design — they are the shipped payload, not build output.

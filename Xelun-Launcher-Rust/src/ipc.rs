@@ -173,6 +173,45 @@ pub fn dispatch(app: &Shared, channel: &str, args: &[Value]) -> Value {
             }
         }
 
+        // Replays and islands of the bridgetap-replays plugin · bridgetap-replays 插件的回放与岛屿
+        "media:list" => match crate::media::Kind::parse(&text(args, 0)) {
+            Some(kind) => crate::media::list(kind),
+            None => json!({ "ok": false, "error": "unknown kind" }),
+        },
+        "media:rename" => match crate::media::Kind::parse(&text(args, 0)) {
+            Some(kind) => crate::media::rename(kind, &text(args, 1), &text(args, 2)),
+            None => json!({ "ok": false, "error": "unknown kind" }),
+        },
+        "media:delete" => match crate::media::Kind::parse(&text(args, 0)) {
+            Some(kind) => crate::media::delete(kind, &text(args, 1)),
+            None => json!({ "ok": false, "error": "unknown kind" }),
+        },
+        "media:protect" => crate::media::set_protected(&text(args, 0), arg(args, 1).as_bool() == Some(true)),
+        "media:import" => match crate::media::Kind::parse(&text(args, 0)) {
+            Some(kind) => {
+                let ext = if kind == crate::media::Kind::Replay { "btreplay" } else { "btisland" };
+                match crate::winutil::pick_file(crate::main_window(), "BridgeTap", ext) {
+                    Some(picked) => crate::media::import(kind, &picked),
+                    None => json!({ "cancelled": true }),
+                }
+            }
+            None => json!({ "ok": false, "error": "unknown kind" }),
+        },
+        "media:import-bytes" => match crate::media::Kind::parse(&text(args, 0)) {
+            Some(kind) => crate::media::import_bytes(kind, &text(args, 1), &text(args, 2)),
+            None => json!({ "ok": false, "error": "unknown kind" }),
+        },
+        "media:reveal" => match crate::media::Kind::parse(&text(args, 0)).and_then(|k| crate::media::path_of(k, &text(args, 1))) {
+            Some(path) => {
+                let _ = std::fs::create_dir_all(if path.extension().is_some() { path.parent().unwrap_or(&path) } else { &path });
+                crate::winutil::reveal(&path);
+                json!({ "ok": true })
+            }
+            None => json!({ "ok": false, "error": "invalid file" }),
+        },
+        "media:request" => crate::media::request(&text(args, 0)),
+        "media:game" => crate::media::game_state(),
+
         "inject:cancel" => json!({ "ok": true }),
         "log:read" => {
             let lines = arg(args, 0).as_u64().unwrap_or(300) as usize;
@@ -211,7 +250,7 @@ pub fn dispatch(app: &Shared, channel: &str, args: &[Value]) -> Value {
                 if raw.is_empty() { state.language.clone() } else { raw }
             };
             let index = state::i18n_index();
-            let default_locale = index["default"].as_str().unwrap_or("zh-CN").to_string();
+            let default_locale = index["default"].as_str().unwrap_or("en").to_string();
             let auto = requested == "auto";
             let code = if auto { default_locale.clone() } else { requested.clone() };
             json!({

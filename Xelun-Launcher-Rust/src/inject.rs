@@ -157,6 +157,16 @@ pub fn injector_path(exe_dir: &Path) -> PathBuf {
 /// 直接拉起 `inject.exe --pid` 并读它的输出。代价写在 `docs/RUST-REWRITE.md` 里——界面上的服务状态
 /// 显示"未运行"。
 pub fn inject(pid: u32, exe_dir: &Path, mut on_line: impl FnMut(&str, &str)) -> Value {
+    let update = crate::builtin::seed(exe_dir);
+    if let Some(failed) = update["failed"].as_array().filter(|entries| !entries.is_empty()) {
+        let detail = failed.iter().filter_map(|entry| entry["error"].as_str()).collect::<Vec<_>>().join("\n");
+        on_line("stderr", &detail);
+        return json!({
+            "accepted": false,
+            "error": "plugin-update-failed",
+            "detail": detail
+        });
+    }
     let exe = injector_path(exe_dir);
     if !exe.exists() {
         return json!({ "accepted": false, "error": "injector-missing", "detail": exe.to_string_lossy() });

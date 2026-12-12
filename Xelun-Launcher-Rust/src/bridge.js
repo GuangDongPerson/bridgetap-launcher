@@ -138,6 +138,19 @@
        slow enough to be answered off the UI thread by the host (see `store:…` in main.rs). */
     /* 商店是两次调用，不是一条流：先取一次目录，每次安装再下载一次。两者都慢到必须由宿主在界面线程外
        回答（见 main.rs 的 `store:…`）。 */
+    media: {
+      list: function (kind) { return send('media:list', [kind]); },
+      rename: function (kind, file, name) { return send('media:rename', [kind, file, name]); },
+      remove: function (kind, file) { return send('media:delete', [kind, file]); },
+      protect: function (file, on) { return send('media:protect', [file, on === true]); },
+      importFile: function (kind) { return send('media:import', [kind]); },
+      importBytes: function (kind, name, base64) { return send('media:import-bytes', [kind, name, base64]); },
+      reveal: function (kind, file) { return send('media:reveal', [kind, file || '']); },
+      share: function (file) { return send('media:share', [file]); },
+      webViewer: function (file) { return send('media:web-viewer', [file || '']); },
+      request: function (command) { return send('media:request', [command]); },
+      game: function () { return send('media:game'); }
+    },
     storeCatalog: function () { return send('store:catalog'); },
     storeInstall: function (url) { return send('store:install', [url]); },
 

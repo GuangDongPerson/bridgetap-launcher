@@ -4,6 +4,32 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added — replays and custom islands
+
+- **New built-in plugin `bridgetap-replays`** (`plugins/bridgetap-replays`, Java 8, Lunar and
+  Badlion). It records every bridge run from the agent's tracker, keeping a second of run-up, and
+  writes `.btreplay` files in the BridgeTap mod's format, so they open in the mod and in the web
+  player. `/btr rec` makes a manual recording; 50 unprotected recordings are kept.
+- **In-game playback, controlled like the mod and its web player**: a ghost player re-runs the
+  recording with its blocks; the hotbar holds the replay tools (sticks to step 1 s / 1 tick, slime ball
+  play / pause, clock for 0.25×–4× speed, book for the next jump, barrier to exit), the free camera
+  flies with the movement keys, and left-clicking the player switches to their point of view. The
+  screen shows the replay panel, the recorded keys and a timeline with jump marks. Recordings now
+  store the keys held each tick, in the mod's format. A recording made far away is played in
+  front of the player. Everything it changes is put back when it stops.
+- **Custom islands**: `/island place|rotate|clear|save` with the seven BridgeTap default islands
+  bundled. Placement is client-side and undone by `/island clear`.
+- **Replays and Islands tabs** in the launcher: list, search, rename, keep, import, delete, open the
+  web player, and send *Play*, *Play here*, *Place* (with rotation), *Record*, *Stop replay* and
+  *Clear island* to the running game. The tabs show whether a game with the plugin is connected.
+
+### Fixed
+
+- The launcher did not link with the MSVC toolchain: `SetWindowCompositionAttribute` has no import in
+  MSVC's `user32.lib`. It is now looked up at run time, which works with both toolchains.
+
 ## [2.0.5] - 2026-12-10
 
 ### Fixed — a third-party plugin's lines were stamped `[bridgetap]`
