@@ -101,7 +101,7 @@ UI font MiSans: Copyright (c) Beijing Xiaomi Mobile Software Co., Ltd., distribu
 [Discord](https://discord.com/invite/7gYxewvgjD) · [QQ](https://qm.qq.com/q/PkzlxqrUce)
 
 ## Contact me
-[Discord](discord.com/users/990161338649178122) · [QQ](tencent://AddContact/?fromId=45&fromSubId=1&subcmd=all&uin=2902505215&website=www.oicqzone.com)
+[Discord](discord.com/users/990161338649178122) · [QQ](https://h5.qun.qq.com/h5/jump-page/index.html?sid=1&isQim=false&url=http%3A%2F%2Fqm.qq.com%2Fcgi-bin%2Fqm%2Fqr%3Fk%3Dhhkwub1zyX0nyfLUH2_6fSlZ42tttT0t%23%26jump_from%3D%26auth%3D%26app_name%3D%26authSig%3D%26source_id%3D2_40001)
 
 ## Author wants to say
 I was blown away when I first came across this mod in the community. Previously, for those of us bridgers in Minecraft, checking our coordinates(mm) meant constantly re-watching replays and manually adjusting our positioning. The original mod only supported Fabric at the time (though Forge support was added later). I wondered if, by leveraging recent advancements in AI—using a "vibe coding" approach—I could create a modified version compatible with Badlion and Lunar Client. I began my research on the evening of November 9, 2026. Once I realized it was actually feasible, I couldn't stop. As a first-year university student, I would dive straight into the project the moment I returned to my dorm after class—tackling everything from rendering the bridging data and hooking into game mechanics to building a polished UI for an external  launcher, alongside countless bug fixes and optimizations. It took about a week in total (finishing on November 17, 2026). 
