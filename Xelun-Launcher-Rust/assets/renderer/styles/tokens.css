@@ -35,13 +35,111 @@
 :root {
   color-scheme: light;
 
+  /*
+   * ══════════════════════════════════════════════════════════════════════════════
+   * Workbench palette · 工作台配色
+   *
+   * Source of truth for the whole stylesheet. Everything below this block is either a straight
+   * alias (`--bg: var(--bg-canvas)`) or a derived step, so re-tuning the look means editing these
+   * values and nothing else.
+   *
+   * Three rules hold it together:
+   *   1. Black, white and grey only - the glass included. No hue anywhere in the chrome.
+   *   2. One surface = one flat colour. The canvas is flat; every control is a sheet lying on it,
+   *      and separation comes from a one-step lightness difference, never from a drawn line.
+   *   3. The blur belongs to what is *behind* a sheet, not to the sheet. Controls that sit over
+   *      moving content take `--glass-blur`; on the flat home page it costs one composite pass and
+   *      changes nothing, which is exactly why those surfaces stay crisp.
+   *
+   * 全站的事实来源。这一段以下的所有变量要么是直接别名（`--bg: var(--bg-canvas)`），要么是由它
+   * 推导出的一档，所以调外观只需要改这里。
+   *
+   * 三条规则支撑整体观感：
+   *   1. 只有黑白灰——玻璃也不例外。界面装饰里没有任何色相。
+   *   2. 一块面 = 一个平色。画布是平的，每个控件都是浮在上面的一张薄片，层次靠一档明度差，
+   *      从不靠画出来的线。
+   *   3. 模糊属于"面背后的东西"，不属于面本身。压在会动的内容上的控件才吃 `--glass-blur`；
+   *      平铺的主页上它只多花一趟合成、什么也不改变——这正是那些面看起来干净的原因。
+   * ══════════════════════════════════════════════════════════════════════════════
+   */
+
+  /* 基础画布与凹槽 */
+  --bg-canvas: #f2f2f0;
+  --bg-segmented: rgba(226, 226, 223, 0.72);
+
+  /*
+   * Matte layer · 哑光层
+   *
+   * The whole point is restraint, and it lives almost entirely in three numbers:
+   *   · blur 10px instead of 12-14 - past that a sheet stops looking frosted and starts looking wet;
+   *   · shadow offset 2px / blur 10px instead of 6-8px / 20-24px - a shadow that reaches far is
+   *     what makes a card read as a moulded plastic shell rather than a pane lying on the page;
+   *   · border .065 instead of .09 - a hairline, not a frame.
+   *
+   * `--bg-subtle-fill` is the fill for things *inside* a panel (micro buttons, empty boxes, chips):
+   * one small step rather than its own surface, so a row of controls stops looking like a row of
+   * little boxes glued onto the card.
+   *
+   * 要的就是克制，而它几乎全在三个数字里：
+   *   · 模糊 10px 而不是 12-14——再往上就不像磨砂，像湿了；
+   *   · 阴影位移 2px / 模糊 10px，而不是 6-8px / 20-24px——铺得远的阴影正是
+   *     让卡片看起来像塑料壳而不像一张薄片的原因；
+   *   · 边 .065 而不是 .09——是一根发丝，不是一个框。
+   *
+   * `--bg-subtle-fill` 是面板**里面**那些东西的底（微按钮、空态框、芯片）：
+   * 一小档而不是另一块面，一排控件才不会看起来像一排粘在卡上的小盒子。
+   */
+  --bg-panel: rgba(252, 252, 250, 0.78);
+  --bg-panel-hover: rgba(255, 255, 255, 0.94);
+  --bg-subtle-fill: rgba(0, 0, 0, 0.035);
+  --border-hairline: rgba(0, 0, 0, 0.065);
+  --border-hover: rgba(0, 0, 0, 0.14);
+  --inner-rim: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --matte-blur-radius: 10px;
+  --matte-blur: blur(var(--matte-blur-radius));
+  --matte-shadow: 0 2px 10px rgba(0, 0, 0, 0.035);
+  --invert-bg: #1e1e1c;
+  --invert-fg: #f8f8f6;
+  --danger-border: rgba(0, 0, 0, 0.24);
+
+  /* 玻璃表面（哑光层上的别名）——名字不改，值跟着哑光走 */
+  --glass-surface: var(--bg-panel);
+  --glass-surface-hover: var(--bg-panel-hover);
+  --glass-active-pill: rgba(255, 255, 255, 0.94);
+  /* Radius and full value are split because two old variables want different shapes of the same
+   * number: `--lg-blur` is spliced into `blur(var(--lg-blur))`, `--glass-blur` is used whole.
+   * 拆成两个是因为老的 `--lg-blur` 要被塞进 `blur(...)` 里当裸值，而 `--glass-blur` 是整条值。 */
+  --glass-blur-radius: var(--matte-blur-radius);
+  --glass-blur: blur(var(--glass-blur-radius));
+
+  /* 玻璃边缘与光影 */
+  --glass-border: var(--border-hairline);
+  --glass-border-hover: var(--border-hover);
+  --glass-inner-highlight: var(--inner-rim);
+  --glass-shadow: var(--matte-shadow);
+  --pill-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+
+  /* 文字三级阶梯 */
+  --text-primary: #1b1b1a;
+  --text-secondary: #686865;
+  --text-muted: #9b9b97;
+
+  /* 黑白反转强调（就绪态主按钮） */
+  --accent-bg: var(--invert-bg);
+  --accent-bg-hover: #2c2c29;
+  --accent-fg: var(--invert-fg);
+
+  /* 滚动条 */
+  --scrollbar-thumb: rgba(0, 0, 0, 0.16);
+  --scrollbar-thumb-hover: rgba(0, 0, 0, 0.28);
+
   /* ── Accent (= ink, light theme) · 强调色（= 墨色，浅色主题） ── */
-  --accent: #0a0a0a;
-  --accent-hover: #262626;
-  --accent-deep: #000000;
+  --accent: var(--accent-bg);
+  --accent-hover: var(--accent-bg-hover);
+  --accent-deep: #141413;
   --accent-soft: rgba(10, 10, 10, 0.05);
   --accent-ring: rgba(10, 10, 10, 0.28);
-  --on-accent: #ffffff;
+  --on-accent: var(--accent-fg);
 
   /* Semantic colours collapsed to greys; lightness alone tells them apart · 语义色收敛成灰阶，只靠明度区分 */
   --success: #0a0a0a;
@@ -51,30 +149,29 @@
   --violet-soft: rgba(10, 10, 10, 0.05);
 
   /* ── Neutrals · 中性色 ──────────────────────── */
-  --bg: #f4f4f4;
-  --bg-2: #ffffff;
-  --bg-deep: #e8e8e8;
-  --surface: #ffffff;
-  --surface-2: #fafafa;
-  --surface-3: #f0f0f0;
-  --ink: #0a0a0a;
-  --ink-2: rgba(10, 10, 10, 0.64);
-  --ink-3: rgba(10, 10, 10, 0.46);
-  --ink-4: rgba(10, 10, 10, 0.26);
-  --line: rgba(10, 10, 10, 0.09);
-  --line-strong: rgba(10, 10, 10, 0.16);
+  --bg: var(--bg-canvas);
+  --bg-2: #fdfdfc;
+  --bg-deep: #e6e6e4;
+  --surface: #f8f8f7;
+  --surface-2: #fcfcfb;
+  --surface-3: #ededeC;
+  --ink: var(--text-primary);
+  --ink-2: var(--text-secondary);
+  --ink-3: var(--text-muted);
+  --ink-4: rgba(28, 28, 27, 0.22);
+  --line: var(--glass-border);
+  --line-strong: var(--glass-border-hover);
 
   /* Glass layers (chips, toolbar, toast) · 玻璃层（芯片、工具栏、Toast） */
-  --glass: rgba(255, 255, 255, 0.7);
-  --glass-strong: rgba(255, 255, 255, 0.92);
-  --glass-inset: inset 0 0 0 1px rgba(255, 255, 255, 0.6);
+  --glass: var(--glass-surface);
+  --glass-strong: var(--glass-surface-hover);
+  --glass-inset: var(--glass-inner-highlight);
 
   /* Backdrop decoration · 背景装饰 */
-  --grid-line: rgba(10, 10, 10, 0.035);
-  --halo-a: rgba(0, 0, 0, 0.055);
-  --halo-b: rgba(0, 0, 0, 0.03);
-  --vignette: rgba(232, 232, 232, 0.92);
-  --shell-gradient: linear-gradient(180deg, #ffffff 0%, var(--bg) 42%, var(--bg-deep) 100%);
+  --vignette: transparent;
+  /* Flat page, no wash and no grid: the strips are the only thing that should read as a surface.
+   * 平整的页面：没有光晕也没有网格，唯一的"面"就是那些细条。 */
+  --shell-gradient: var(--bg-canvas);
   /*
    * Window background: what shows outside the rounded corners, because the window itself is
    * still a rectangle. main.js parses these two lines at startup and hands the value to
@@ -82,8 +179,8 @@
    * 窗口底色：窗口本身还是矩形，圆角外面露出来的就是它。main.js 启动时解析这两行交给
    * BrowserWindow，圆角与窗口底色就不会各走各的。
    */
-  --shell-frame-light: #f4f4f4;
-  --shell-frame-dark: #0a0a0a;
+  --shell-frame-light: #f2f2f0;
+  --shell-frame-dark: #141414;
   --shell-frame: var(--shell-frame-light);
 
   /* Console (log) · 控制台（日志） */
@@ -93,8 +190,8 @@
   --console-ink-dim: rgba(255, 255, 255, 0.5);
 
   /* ── Buttons (MCHOSE glow) · 按钮（MCHOSE 光效） ── */
-  --btn-bg: #0a0a0a;
-  --btn-ink: #ffffff;
+  --btn-bg: var(--accent-bg);
+  --btn-ink: var(--accent-fg);
   --btn-border: rgba(0, 0, 0, 0.9);
   --btn-glow-rgb: 255, 255, 255; /* Colour of the spot that follows the cursor · 跟随光标的光斑颜色 */
   --btn-glow-alpha: 0.5;
@@ -186,6 +283,86 @@
   --dur-fast: 140ms;
   --dur-base: 220ms;
   --dur-slow: 460ms;
+
+  /* ── Liquid glass · 液态玻璃 ─────────────────────────────────────
+   * 色罩用 color-mix 跟着 --surface 走，一个定义同时服务亮/暗两套主题；
+   * 只有"边缘"必须按主题给字面值 —— 亮色玻璃的边是白，暗色玻璃的边是极淡的白。
+   * 三档浓度：fill 给卡片，fill-strong 给必须挡住下方内容的地方（sticky 头），
+   * fill-soft 给输入框和设置行这种"控件里的小表面"。
+   */
+  /* ── Liquid glass · 液态玻璃 ─────────────────────────────────────
+   * 参照 iOS 26/27 微信「发现」页：控件不是「半透明 + 描边」，而是「比背景亮一档的整块面」，
+   * 靠明度差浮起来；选中态在这层面上再叠一档——浅色往暗压一档，深色往亮提一档。
+   * 全程只用黑白灰，不引入任何色相。
+   *
+   * 三档面 + 一条单色内边：
+   *   fill        卡片、面板、下拉（浅色近白 94%，深色白 7.5% ≈ #1d1d1d）
+   *   fill-strong sticky 头、选中的卡（更实一档）
+   *   fill-soft   轨道、输入框这类「控件里的小表面」（更透，层次才有第三级）
+   * 内边是单色的 1px。原来那套「白高光 + 黑阴影」双色描边在浅色下像塑料边缘、
+   * 在深色下像一圈银线，两者都不像「一块面」，所以撤掉。
+   */
+  /* Three densities, straight from the palette: fill = cards and panels, fill-strong = one step more
+   * solid (sticky headers, the selected card), fill-soft = the groove a segmented control sits in. */
+  /* 三档浓度，直接取自调色板：fill = 卡片与面板，fill-strong = 更实一档（吸顶头、选中的卡），
+   * fill-soft = 分段控件卧进去的那道凹槽。 */
+  --lg-fill: var(--glass-surface);
+  --lg-fill-strong: var(--glass-surface-hover);
+  --lg-fill-soft: var(--bg-segmented);
+  --lg-blur: var(--glass-blur-radius);
+  --lg-blur-sm: 10px;
+  --lg-sat: 1;
+  --lg-edge: var(--glass-border);
+  --lg-ring: var(--glass-border);
+  --lg-shade: rgba(10, 10, 10, 0.05);
+  --lg-absorb: rgba(10, 10, 10, 0.03);
+  --lg-rim: none;
+  /*
+   * Two layers, in this order:
+   *   1. the top inner highlight - one bright 1px line under the upper edge, which is what reads as
+   *      "frosted pane" more than anything else;
+   *   2. a full 1px ring, because a sheet still needs an edge on the three sides the highlight does
+   *      not touch, and because ~25 rules use this variable alone without a border of their own.
+   * Where they overlap (the top edge) the highlight is first, so it wins.
+   *
+   * 两层，顺序有意义：
+   *   1. 顶部内高光——上沿下面一条亮 1px，磨砂玻璃的"玻璃感"主要来自它；
+   *   2. 完整的一圈 1px，因为高光没碰到的另外三边仍然需要一条边，而且有 25 处规则只用了这个
+   *      变量、自己没有 border。
+   * 两者在上沿重叠，高光写在前面，所以是它压在上面。
+   */
+  --lg-inner: var(--glass-inner-highlight), inset 0 0 0 1px var(--lg-edge);
+
+  /* sheen 只留「上亮下暗」的体积，不带色相：原来那层 rgba(208,216,230) 的冷蓝是界面里
+   * 唯一的第四种颜色，也是玻璃看起来发蓝的原因。 */
+  /* One wash from the top edge, no dark tail: on a flat #f3f3f2 canvas a bottom-darkening gradient
+   * reads as a smudge rather than as volume. */
+  /* 只从上沿往下铺一层白光，不带暗尾：在平整的 #f3f3f2 画布上，底部压暗只会像一块污渍，
+   * 不像体积。 */
+  --lg-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.55) 0%,
+    rgba(255, 255, 255, 0) 54%);
+  --lg-drop: var(--glass-shadow);
+  /*
+   * On-state fill. Not pure black: on a #fbfbfb track a #0a0a0a pill reads as a hole punched in the
+   * card, and it sits at the same value as body text, so the switch competes with the label it
+   * belongs to. One step up (#2f2f31) keeps the contrast with the white thumb (about 12:1) while
+   * staying a surface rather than a hole.
+   *
+   * 开启态填充。不用纯黑：在 #fbfbfb 的卡片上，#0a0a0a 的胶囊像在纸上打了个洞；而且它和正文
+   * 同值，开关会跟自己那行标题抢注意力。抬一档到 #2f2f31，白拇指的对比仍有约 12:1，但它读起来
+   * 是一块面，不是一个洞。
+   */
+  --switch-on: #2f2f31;
+  --knob-fill: #ffffff;
+  --knob-face: #e8e8ec;
+
+  /* 选中块：浅色主题往「暗」走一档（iOS 在浅色下按下去是压深，不是提亮），
+   * 深色主题反过来往「亮」走一档。值在下面的主题块里换。 */
+  --pill-active: var(--glass-active-pill);
+
+  /* 背景光斑一律中性化：只调明度，不带色相。 */
+  --lg-halo-a: rgba(10, 10, 10, 0.05);
+  --lg-halo-b: rgba(10, 10, 10, 0.03);
 }
 
 /* ── Dark theme · 暗色主题 ────────────────────────────── */
@@ -193,12 +370,64 @@
 [data-theme="dark"] {
   color-scheme: dark;
 
-  --accent: #fafafa;
-  --accent-hover: #ffffff;
-  --accent-deep: #e4e4e4;
+  /* Same palette, mirrored: the canvas drops to #161616 and every sheet steps *up* from it.
+   * 同一套配色镜像过来：画布落到 #161616，每一块面都从它往上走一档。 */
+
+  /* 基础画布与凹槽 */
+  --bg-canvas: #141414;
+  --bg-segmented: rgba(17, 17, 17, 0.72);
+
+  /* Same layer, mirrored. The panel is *more* opaque in the dark theme (.72 vs .62) because a
+   * translucent dark sheet over a dark page loses its edge entirely - it needs more body to sit up.
+   * 同一层，镜像过来。深色下面板反而更实（.72 对 .62）：半透的深色薄片压在深色页面上
+   * 会彻底丢掉边，得多一点厚度才立得住。 */
+  --bg-panel: rgba(28, 28, 28, 0.72);
+  --bg-panel-hover: rgba(36, 36, 36, 0.86);
+  --bg-subtle-fill: rgba(255, 255, 255, 0.04);
+  --border-hairline: rgba(255, 255, 255, 0.065);
+  --border-hover: rgba(255, 255, 255, 0.13);
+  --inner-rim: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --matte-blur-radius: 10px;
+  --matte-blur: blur(var(--matte-blur-radius));
+  --matte-shadow: 0 2px 10px rgba(0, 0, 0, 0.22);
+  --invert-bg: #e8e8e6;
+  --invert-fg: #141414;
+  --danger-border: rgba(255, 255, 255, 0.22);
+
+  /* 玻璃表面（哑光层上的别名） */
+  --glass-surface: var(--bg-panel);
+  --glass-surface-hover: var(--bg-panel-hover);
+  --glass-active-pill: rgba(237, 237, 236, 0.14);
+  --glass-blur-radius: var(--matte-blur-radius);
+  --glass-blur: blur(var(--glass-blur-radius));
+
+  /* 玻璃边缘与光影 */
+  --glass-border: var(--border-hairline);
+  --glass-border-hover: var(--border-hover);
+  --glass-inner-highlight: var(--inner-rim);
+  --glass-shadow: var(--matte-shadow);
+  --pill-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+
+  /* 文字三级阶梯 */
+  --text-primary: #ececea;
+  --text-secondary: #989894;
+  --text-muted: #62625f;
+
+  /* 黑白反转强调（就绪态主按钮） */
+  --accent-bg: var(--invert-bg);
+  --accent-bg-hover: #f4f4f2;
+  --accent-fg: var(--invert-fg);
+
+  /* 滚动条 */
+  --scrollbar-thumb: rgba(255, 255, 255, 0.14);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.26);
+
+  --accent: var(--accent-bg);
+  --accent-hover: var(--accent-bg-hover);
+  --accent-deep: #d8d8d6;
   --accent-soft: rgba(255, 255, 255, 0.07);
   --accent-ring: rgba(255, 255, 255, 0.3);
-  --on-accent: #0a0a0a;
+  --on-accent: var(--accent-fg);
 
   --success: #fafafa;
   --warning: #a8a8a8;
@@ -206,28 +435,27 @@
   --violet: #fafafa;
   --violet-soft: rgba(255, 255, 255, 0.07);
 
-  --bg: #0a0a0a;
-  --bg-2: #111111;
-  --bg-deep: #050505;
-  --surface: #141414;
-  --surface-2: #191919;
-  --surface-3: #212121;
-  --ink: #fafafa;
-  --ink-2: rgba(250, 250, 250, 0.66);
-  --ink-3: rgba(250, 250, 250, 0.46);
-  --ink-4: rgba(250, 250, 250, 0.24);
-  --line: rgba(255, 255, 255, 0.09);
-  --line-strong: rgba(255, 255, 255, 0.16);
+  --bg: var(--bg-canvas);
+  --bg-2: #1d1d1d;
+  --bg-deep: #101010;
+  --surface: #1d1d1d;
+  --surface-2: #232323;
+  --surface-3: #2a2a2a;
+  --ink: var(--text-primary);
+  --ink-2: var(--text-secondary);
+  --ink-3: var(--text-muted);
+  --ink-4: rgba(255, 255, 255, 0.16);
+  --line: var(--glass-border);
+  --line-strong: var(--glass-border-hover);
 
-  --glass: rgba(255, 255, 255, 0.045);
-  --glass-strong: rgba(255, 255, 255, 0.08);
-  --glass-inset: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+  --glass: var(--glass-surface);
+  --glass-strong: var(--glass-surface-hover);
+  --glass-inset: var(--glass-inner-highlight);
 
-  --grid-line: rgba(255, 255, 255, 0.04);
-  --halo-a: rgba(255, 255, 255, 0.06);
-  --halo-b: rgba(255, 255, 255, 0.032);
-  --vignette: rgba(5, 5, 5, 0.9);
-  --shell-gradient: linear-gradient(180deg, #121212 0%, var(--bg) 46%, var(--bg-deep) 100%);
+  --vignette: transparent;
+  /* Flat page, no wash and no grid: the strips are the only thing that should read as a surface.
+   * 平整的页面：没有光晕也没有网格，唯一的"面"就是那些细条。 */
+  --shell-gradient: var(--bg-canvas);
   --shell-frame: var(--shell-frame-dark);
 
   --console-bg: #0f0f0f;
@@ -236,8 +464,8 @@
   --console-ink-dim: rgba(255, 255, 255, 0.46);
 
   /* Dark theme button: same glow parameters as the light theme, just a dark spot instead of a white one (not a separately tuned stronger version) · 暗色主题按钮：跟浅色主题同一套光效参数，只把白斑换成黑斑（不是另做一套加强版） */
-  --btn-bg: #fafafa;
-  --btn-ink: #0a0a0a;
+  --btn-bg: var(--accent-bg);
+  --btn-ink: var(--accent-fg);
   --btn-border: rgba(255, 255, 255, 0.9);
   --btn-glow-rgb: 10, 10, 10;
   --btn-glow-alpha: 0.5;
@@ -258,20 +486,101 @@
   --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 22px 46px -30px rgba(0, 0, 0, 0.95);
   --shadow-card-hover: 0 1px 0 rgba(255, 255, 255, 0.06) inset,
     0 30px 60px -30px rgba(0, 0, 0, 0.9);
+
+  /* 暗色下同一个思路，方向反过来：面比背景「亮一档」，选中块再往上提一档。
+   * 7.5% 的白压在 #0a0a0a 上约等于 #1d1d1d，和微信深色卡片 #1C1C1E 是同一档；
+   * 选中块 20% 约等于 #3a3a3a，对应它那个 #3A3A3C 的胶囊。 */
+  /* Mirrored: the canvas is #161616, every sheet steps up from it, and the groove steps down. */
+  /* 镜像过来：画布是 #161616，每一块面往上走一档，凹槽往下走一档。 */
+  --lg-fill: var(--glass-surface);
+  --lg-fill-strong: var(--glass-surface-hover);
+  --lg-fill-soft: var(--bg-segmented);
+  --lg-edge: var(--glass-border);
+  --lg-ring: var(--glass-border);
+  --lg-shade: rgba(0, 0, 0, 0.30);
+  --lg-absorb: rgba(0, 0, 0, 0.18);
+  --lg-rim: none;
+  --lg-inner: var(--glass-inner-highlight), inset 0 0 0 1px var(--lg-edge);
+  --lg-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0%,
+    rgba(255, 255, 255, 0) 46%);
+  --lg-drop: var(--glass-shadow);
+  --switch-on: #9a9a9a;
+  --knob-fill: #f2f2f2;
+  --knob-face: #d8d8d8;
+  --pill-active: var(--glass-active-pill);
+
+  --lg-halo-a: rgba(255, 255, 255, 0.05);
+  --lg-halo-b: rgba(255, 255, 255, 0.03);
 }
 
 /* First-frame fallback: follow the system until JS writes data-theme, avoiding a white or black flash · 首帧兜底：JS 还没写 data-theme 时跟系统走，避免白闪/黑闪 */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]):not([data-theme="dark"]) {
     color-scheme: dark;
-    --bg: #0a0a0a;
-    --bg-deep: #050505;
-    --surface: #141414;
-    --ink: #fafafa;
-    --ink-2: rgba(250, 250, 250, 0.66);
-    --ink-3: rgba(250, 250, 250, 0.46);
-    --ink-4: rgba(250, 250, 250, 0.24);
-    --line: rgba(255, 255, 255, 0.09);
-    --line-strong: rgba(255, 255, 255, 0.16);
+    /* The canvas and the groove are stated first: everything below either uses them or steps off
+     * them, and a missing --bg-canvas here would leave the first frame light on a dark machine.
+     * 画布与凹槽先写：下面所有值都要么引用它们、要么从它们推出一档；这里漏一条 --bg-canvas，
+     * 深色机器上的第一帧就会是浅的。 */
+    --bg-canvas: #141414;
+    --bg-segmented: rgba(17, 17, 17, 0.72);
+    --bg: var(--bg-canvas);
+    --bg-deep: #101010;
+    --surface: #1a1a1a;
+    --shell-gradient: var(--bg-canvas);
+    --bg-panel: rgba(28, 28, 28, 0.72);
+    --bg-panel-hover: rgba(36, 36, 36, 0.86);
+    --bg-subtle-fill: rgba(255, 255, 255, 0.04);
+    --border-hairline: rgba(255, 255, 255, 0.065);
+    --border-hover: rgba(255, 255, 255, 0.13);
+    --inner-rim: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    --matte-blur-radius: 10px;
+    --matte-blur: blur(var(--matte-blur-radius));
+    --matte-shadow: 0 2px 10px rgba(0, 0, 0, 0.22);
+    --invert-bg: #e8e8e6;
+    --invert-fg: #141414;
+    --danger-border: rgba(255, 255, 255, 0.22);
+    --ink: var(--text-primary);
+    --ink-2: var(--text-secondary);
+    --ink-3: var(--text-muted);
+    --ink-4: rgba(255, 255, 255, 0.16);
+    --line: var(--glass-border);
+    --line-strong: var(--glass-border-hover);
+    /* 与 [data-theme="dark"] 逐项对齐：首帧还没写 data-theme 时也要是同一块面，
+     * 否则会在脚本落地的那一帧从冷蓝玻璃跳成中性玻璃。 */
+    --lg-fill: var(--glass-surface);
+    --lg-fill-strong: var(--glass-surface-hover);
+    --lg-fill-soft: var(--bg-segmented);
+    --lg-edge: var(--glass-border);
+    --lg-ring: var(--glass-border);
+    --lg-shade: rgba(0, 0, 0, 0.30);
+    --lg-absorb: rgba(0, 0, 0, 0.18);
+    --lg-rim: none;
+    --lg-inner: var(--glass-inner-highlight), inset 0 0 0 1px var(--lg-edge);
+    --lg-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0%,
+      rgba(255, 255, 255, 0) 46%);
+    --lg-drop: var(--glass-shadow);
+    --switch-on: #9a9a9a;
+    --knob-fill: #f2f2f2;
+    --knob-face: #d8d8d8;
+    --pill-active: var(--glass-active-pill);
+    --glass-surface: var(--bg-panel);
+    --glass-surface-hover: var(--bg-panel-hover);
+    --glass-active-pill: rgba(237, 237, 236, 0.14);
+    --glass-blur-radius: var(--matte-blur-radius);
+    --glass-border: var(--border-hairline);
+    --glass-border-hover: var(--border-hover);
+    --glass-inner-highlight: var(--inner-rim);
+    --glass-shadow: var(--matte-shadow);
+    --pill-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+    --text-primary: #ececea;
+    --text-secondary: #989894;
+    --text-muted: #62625f;
+    --accent-bg: var(--invert-bg);
+    --accent-bg-hover: #f4f4f2;
+    --accent-fg: var(--invert-fg);
+    --scrollbar-thumb: rgba(255, 255, 255, 0.14);
+    --scrollbar-thumb-hover: rgba(255, 255, 255, 0.26);
+    --lg-halo-a: rgba(255, 255, 255, 0.05);
+    --lg-halo-b: rgba(255, 255, 255, 0.03);
   }
 }

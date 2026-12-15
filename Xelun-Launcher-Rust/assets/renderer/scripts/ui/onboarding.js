@@ -30,6 +30,7 @@
 
 import { applyStatic, initI18n, locales, requestedLocale, t } from '../i18n.js';
 import { el } from './render.js';
+import { createSwitchControl } from './switch-control.js';
 
 /** Step ids, in order. · 步骤 id，按顺序。 */
 const STEPS = ['welcome', 'settings', 'features', 'ready'];
@@ -135,16 +136,6 @@ function settingRow(label, hint, control, disabled) {
   return row;
 }
 
-/** iOS switch: 42×25, the whole control is the hit target. · iOS 开关：42×25，整个控件都是命中区。 */
-function switchControl(on, onToggle) {
-  const node = el('button', 'obswitch' + (on ? ' is-on' : ''));
-  node.type = 'button';
-  node.setAttribute('role', 'switch');
-  node.setAttribute('aria-checked', on ? 'true' : 'false');
-  node.addEventListener('click', () => onToggle(!on));
-  return node;
-}
-
 /** − value + , disabled while the row it belongs to is off. · − 数值 +，所属开关关闭时整体不可用。 */
 function stepperControl(value, disabled, onStep) {
   const wrap = el('div', 'obnum');
@@ -219,7 +210,7 @@ function settingsStep(api) {
     settingRow(
       t('onboard.set.autostart.label'),
       null,
-      switchControl(state.launchOnStartup, (on) => api.pickAutostart(on))
+      createSwitchControl(state.launchOnStartup, (on) => api.pickAutostart(on))
     )
   );
 
@@ -227,18 +218,20 @@ function settingsStep(api) {
     settingRow(
       t('onboard.set.autoinject.label'),
       null,
-      switchControl(state.autoInject, (on) => api.pickAutoInject(on))
+      createSwitchControl(state.autoInject, (on) => api.pickAutoInject(on))
     )
   );
 
-  list.append(
-    settingRow(
-      t('onboard.set.delay.label'),
-      null,
-      stepperControl(state.delay, !state.autoInject, (next) => api.pickDelay(next)),
-      !state.autoInject
-    )
+  // Kept on `state` so `repaintDelayRow` can swap just this row instead of rebuilding the step.
+  // 挂在 `state` 上，好让 `repaintDelayRow` 只换这一行，而不是重建整个步骤。
+  const delayRow = settingRow(
+    t('onboard.set.delay.label'),
+    null,
+    stepperControl(state.delay, !state.autoInject, (next) => api.pickDelay(next)),
+    !state.autoInject
   );
+  api.state.delayRow = delayRow;
+  list.append(delayRow);
 
   return stepShell('settings', {
     title: t('onboard.setup.title'),
@@ -341,22 +334,50 @@ export function startOnboarding(refs, deps) {
 
   async function pickAutostart(on) {
     state.launchOnStartup = on === true;
-    rebuild();
+    // No `rebuild()`: the switch has already flipped itself, and rebuilding would throw that node
+    // away mid-transition and re-flow the whole card.
+    // 不 `rebuild()`：开关已经自己翻转了，重建会在过渡途中把那个节点扔掉，还会让整张卡重新排版。
     await deps.saveSettings({ launchOnStartup: on === true });
   }
 
   async function pickAutoInject(on) {
     state.autoInject = on === true;
-    rebuild();
+    // Only the stepper row depends on this value, so only that row is repainted.
+    // 只有步进器那一行依赖这个值，所以只重画那一行。
+    repaintDelayRow();
     await deps.saveSettings({ autoInject: on === true });
     deps.reschedule();
   }
 
   async function pickDelay(next) {
     state.delay = Math.min(120, Math.max(5, Number(next) || state.delay));
-    rebuild();
+    repaintDelayRow();
     await deps.saveSettings({ autoInjectDelaySec: state.delay });
     deps.reschedule();
+  }
+
+  /**
+   * Rebuild the stepper row only.
+   *
+   * <p>`−` and `+` carry disabled states that depend on both the value and the switch above them, so
+   * the row is replaced wholesale instead of being patched. It is a single row with no transition of
+   * its own, which is why replacing it does not undo the switch animation next door.
+   *
+   * 只重建步进器那一行。
+   *
+   * <p>`−` 和 `+` 的禁用态同时取决于数值与上面那个开关，所以整行替换而不是逐个改。这一行本身没有
+   * 过渡，替换它不会毁掉隔壁那颗开关正在播的动画。
+   */
+  function repaintDelayRow() {
+    const row = state.delayRow;
+    if (!row) {
+      return;
+    }
+    const slot = row.querySelector('.obset__ctl');
+    if (slot) {
+      slot.replaceChildren(stepperControl(state.delay, !state.autoInject, (next) => pickDelay(next)));
+    }
+    row.classList.toggle('is-disabled', !state.autoInject);
   }
 
   /** Everything the step builders may call. · 步骤构建器可以调用的一切。 */

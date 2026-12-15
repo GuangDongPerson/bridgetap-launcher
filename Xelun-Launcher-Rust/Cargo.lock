@@ -98,23 +98,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "xelun-launcher"
-version = "2.0.5"
-dependencies = [
- "hex",
- "png",
- "rust-embed",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tao",
- "ureq",
- "windows 0.60.0",
- "wry",
- "zip",
-]
-
-[[package]]
 name = "bumpalo"
 version = "3.20.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3317,6 +3300,23 @@ dependencies = [
  "libc",
  "once_cell",
  "pkg-config",
+]
+
+[[package]]
+name = "xelun-launcher"
+version = "2.1.0"
+dependencies = [
+ "hex",
+ "png",
+ "rust-embed",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tao",
+ "ureq",
+ "windows 0.60.0",
+ "wry",
+ "zip",
 ]
 
 [[package]]

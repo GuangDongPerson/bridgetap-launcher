@@ -11,7 +11,8 @@
  * 东西——名字、版本、支持的客户端、开关，以及通往设置页的按钮。其余内容都在那一页里。
  */
 
-import { t } from '../i18n.js';
+import { t, localised } from '../i18n.js';
+import { createSwitchControl } from './switch-control.js';
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -109,28 +110,6 @@ function clientRow(clients) {
 }
 
 /**
- * One switch, same markup the settings page uses so it looks like the same control.
- *
- * 一个开关，和设置页同一套结构，看起来就是同一个控件。
- */
-function switchControl(on, onChange) {
-  const button = el('button', 'switch');
-  button.type = 'button';
-  button.setAttribute('role', 'switch');
-  button.setAttribute('aria-checked', on ? 'true' : 'false');
-  button.append(el('span', 'switch__knob'));
-  button.addEventListener('click', (event) => {
-    // The card itself is clickable (opens the settings page); the switch must not also do that
-    // 卡片本身可点（进设置页），开关不该顺手把它也点了
-    event.stopPropagation();
-    const next = button.getAttribute('aria-checked') !== 'true';
-    button.setAttribute('aria-checked', next ? 'true' : 'false');
-    onChange(next);
-  });
-  return button;
-}
-
-/**
  * The three-bar button that leads to a plugin's settings page.
  *
  * <p>Three spans rather than an inline SVG: it inherits the button's colour on hover for free, and
@@ -198,16 +177,28 @@ export function renderPluginGrid(host, plugins, handlers) {
     }
     const tools = el('div', 'pcard__tools');
     tools.append(menuControl(() => handlers.onOpen(plugin.id)));
-    tools.append(switchControl(plugin.enabled, (on) => handlers.onToggle(plugin.id, on)));
+    tools.append(createSwitchControl(
+      plugin.enabled,
+      (on) => handlers.onToggle(plugin.id, on),
+      { stopPropagation: true }
+    ));
     head.append(title, tools);
     card.append(head);
 
     // What the plugin actually does. It used to live only in the descriptor, so the grid showed a
     // name and two grey dots and the only way to learn anything was to open the plugin and read the
     // settings. Two lines are the summary; the detail page repeats it unclamped.
+    //
+    // `localised()` rather than `String(...)`: since spec §10.6 a descriptor may write the
+    // introduction as a locale map, and `String({ "zh-CN": …, "en": … })` paints `[object Object]`.
+    // The resolution chain lives in `i18n.js` so the card and the detail page cannot disagree.
     // 插件到底做什么。它原先只存在于描述符里，于是网格上只有一个名字和两个灰点，想知道任何事都得先
     // 点进去读设置。两行是摘要；详情页把它不截断地再说一遍。
-    const description = String(plugin.description || '').trim();
+    //
+    // 用 `localised()` 而不是 `String(...)`：从规范 §10.6 起描述符可以把介绍写成语言映射，而
+    // `String({ "zh-CN": …, "en": … })` 印出来的是 `[object Object]`。解析链住在 `i18n.js` 里，
+    // 所以卡片与详情页不可能各说各话。
+    const description = localised(plugin.description).trim();
     if (description) {
       const blurb = el('p', 'pcard__desc', description);
       blurb.title = description;
@@ -259,6 +250,34 @@ export function renderPluginGrid(host, plugins, handlers) {
  * @param {object} plugin
  * @param {{onBack:()=>void, onOpenFolder:(id:string)=>void, onRemove:(id:string)=>void}} handlers
  */
+/**
+ * Flip one card in place instead of rebuilding the grid.
+ *
+ * <p>`renderPluginGrid` starts with `host.replaceChildren()`, so a toggle used to throw away every
+ * card and build new ones — and a freshly created `.switch` is born at its final `aria-checked`,
+ * which means the CSS transition has no start state to animate from. That is the whole reason the
+ * plugin page's switches snapped while the settings page's slid.
+ *
+ * <p>Returns false when the card is gone, so the caller can fall back to a full reload.
+ *
+ * 就地翻转一张卡，不重建网格。
+ *
+ * <p>`renderPluginGrid` 开头是 `replaceChildren()`，所以以前每拨一次开关都会丢掉全部卡片重新建 ——
+ * 新建出来的 `.switch` 一出生就是终态 `aria-checked`，CSS 过渡没有起点可动。插件页开关"啪"一下
+ * 就位、设置页却会滑，根因就在这里。
+ *
+ * <p>找不到卡片时返回 false，调用方据此退回整页刷新。
+ */
+export function patchToggle(host, id, on) {
+  if (!host) return false;
+  const card = host.querySelector(`.pcard[data-id="${id}"]`);
+  if (!card) return false;
+  card.classList.toggle('is-off', !on);
+  const sw = card.querySelector('.switch');
+  if (sw) sw.setAttribute('aria-checked', on ? 'true' : 'false');
+  return true;
+}
+
 export function renderPluginDetailPage(host, plugin, handlers) {
   host.replaceChildren();
   host.dataset.id = plugin.id;
@@ -283,7 +302,7 @@ export function renderPluginDetailPage(host, plugin, handlers) {
   // the overview tile, and where it sits on disk is not something anyone reads before turning a
   // number down. The description does belong here, whole: the tile clamps it to two lines, so this is
   // where the sentence the author wrote gets to finish.
-  // 这一页不放徽章也不放路径：支持哪个客户端是插件的属性，在全览格上看一次就够了；
+  // 这一页不放徒章也不放路径：支持哪个客户端是插件的属性，在全览格上看一次就够了；
   // 它装在磁盘哪儿，没人会在调小一个数值之前去读。描述属于这里，而且是完整的：格子上截到两行，
   // 所以作者写的那句话是在这一页读完的。
   if (plugin.broken) {
@@ -293,36 +312,57 @@ export function renderPluginDetailPage(host, plugin, handlers) {
     return;
   }
 
-  const blurb = String(plugin.description || '').trim();
-  if (blurb) {
-    host.append(el('p', 'pdetail__desc', blurb));
-  }
+  /*
+   * Stacked, both cards full width: what the plugin *is* first, what you can *change* beneath it.
+   * It was two columns for one build, and the left one - a paragraph plus two chips - turned into a
+   * full-height card with three lines of text at the top and nothing under them. Stacked, the
+   * description uses the whole line and the page reads in the order the content actually has.
+   *
+   * The settings card is created unconditionally. Its empty state is a box *inside* it, not a
+   * missing card: a settings page without a settings area looks like a build that failed to render
+   * one, and that is exactly how this page looked for every plugin declaring no fields.
+   *
+   * 堆叠，两张卡都通栏：先说这个插件是什么，下面再说能改什么。上一版是两栏，而左栏——一段话加
+   * 两个芯——变成了一张撑满高度、上面三行字、下面什么都没有的卡。堆起来之后，描述占满整行，
+   * 页面从上往下读的顺序就和内容本身的顺序一致了。
+   *
+   * 设置卡无条件建出来。空态是它**里面**的一个框，不是“少了一张卡”：一个没有设置区的设置页
+   * 看起来就像渲染失败，而这正是之前所有“未声明字段”的插件页的样子。
+   */
+  const layout = el('div', 'plugin-settings-layout');
+
+  const about = el('section', 'settings-section-card');
+  about.append(el('h3', 'settings-section-title', t('plugin.aboutTitle')));
+  const blurb = localised(plugin.description).trim();
+  about.append(blurb
+    ? el('p', 'settings-description', blurb)
+    : el('p', 'settings-description settings-description--muted', t('plugin.noDescription')));
 
   // Prerequisites, one row per level, each present only when its list is non-empty. Names only, no
-  // version constraints: the constraint is display-only (§4.2), and printing it would suggest it
-  // decides something.
-  // 前置，每级一行，只在对应列表非空时出现。只列名字、不列版本约束：约束只用于展示（§4.2），
+  // version constraints: the constraint is display-only, and printing it would suggest it decides
+  // something.
+  // 前置，每级一行，只在对应列表非空时出现。只列名字、不列版本约束：约束只用于展示，
   // 印出来会让人以为它决定了什么。
   const dependency = dependencyPanel(plugin);
-  if (dependency) {
-    host.append(dependency);
-  }
+  about.append(dependency || el('p', 'settings-description settings-description--muted', t('plugin.dep.none')));
+
+  layout.append(about);
 
   // The section is a slot: the app fills it from *this* plugin's field table. Which table that is
-  // is decided by the descriptor — the built-in agent gets BridgeTap's, anything else gets whatever
+  // is decided by the descriptor - the built-in agent gets BridgeTap's, anything else gets whatever
   // its own `settings` array declares. `hasConfig` is computed in the main process so the two sides
   // cannot disagree about whether a section exists at all.
-  // 这一段是插槽：app 用**这个插件自己**的字段表把它填上。是哪张表由描述符决定——内置 agent 拿
-  // BridgeTap 那张，其他插件拿它自己 `settings` 声明的那张。`hasConfig` 在主进程算好，
-  // 两边就不会对"到底有没有设置区"各有一套说法。
-  if (plugin.hasConfig) {
-    const section = el('section', 'pdetail__section pdetail__section--panel');
-    section.append(el('h3', 'pdetail__sectionTitle', t('plugin.configTitle')));
-    const body = el('div', 'pdetail__config');
-    body.id = 'pluginConfigBody';
-    section.append(body);
-    host.append(section);
-  }
+  // 这一段是插槽：app 用这个插件自己的字段表把它填上。是哪张表由描述符决定——内置 agent 拿
+  // BridgeTap 那张，其他插件拿它自己 `settings` 数组声明的那张。`hasConfig` 在主进程算好，
+  // 两边就不会对“到底有没有设置区”各有一套说法。
+  const config = el('section', 'settings-section-card');
+  config.append(el('h3', 'settings-section-title', t('plugin.configTitle')));
+  const body = el('div', 'pdetail__config');
+  body.id = 'pluginConfigBody';
+  config.append(body);
+  layout.append(config);
+
+  host.append(layout);
 }
 
 /* ── Dependencies · 前置 ─────────────────────────────────── */
@@ -347,7 +387,7 @@ function dependencyPanel(plugin) {
     return null;
   }
 
-  const section = el('section', 'pdetail__section pdetail__section--deps');
+  const section = el('section', 'settings-dep-group');
   if (required.length) {
     section.append(dependencyRow('plugin.dep.section.required', required));
   }

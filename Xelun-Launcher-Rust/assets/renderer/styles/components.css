@@ -13,8 +13,8 @@
   color: var(--ink-2);
   background: var(--glass);
   border: 1px solid var(--line);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
 }
 
 .chip--ghost {
@@ -41,27 +41,80 @@
 
 /* ── Segmented control (view-type) · 分段控件（对应参考页的 view-type） ── */
 
+
+/*
+ * The groove. This control is not a translucent sheet with a line drawn round it - it is a
+ * depression in the canvas. `--bg-segmented` sits one step *below* the page in both themes
+ * (#e7e7e4 on #f3f3f2, #121212 on #161616), so the eye reads it as cut into the surface rather
+ * than laid on top; the selected item then floats inside it as `--glass-active-pill`.
+ *
+ * 凹槽。这个控件不是"半透明薄片 + 一圈线"，而是画布上的一道凹陷。`--bg-segmented` 在两种主题下
+ * 都比页面低一档（#f3f3f2 上是 #e7e7e4，#161616 上是 #121212），眼睛才会读成"嵌进去"而不是
+ * "贴上去"；选中项再用 `--glass-active-pill` 浮在这道槽里。
+ */
 .segmented {
   position: relative;
   display: inline-flex;
   align-items: center;
-  height: 34px;
-  padding: 3px;
+  /* 4 + 28 + 4 = 36. The track sits on this element's padding, so both numbers move together. */
+  /* 4 + 28 + 4 = 36。滑块坐在它的内边距上，所以这两个数必须一起动。 */
+  height: 36px;
+  padding: 4px;
   border-radius: var(--r-full);
-  background: var(--glass);
-  border: 1px solid var(--line);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: var(--bg-segmented);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  /*
+   * Two inner shadows, and they are the whole "groove" idea in one declaration:
+   *   · upper rim - a shadow falling *into* the depression;
+   *   · lower rim - a thin line of light catching on the far edge on its way back out.
+   * A single flat shadow only makes the top look dirty; the pair is what the eye decodes as depth.
+   *
+   * 两道内阴影，整个"凹槽"的意思就在这一条声明里：
+   *   · 上沿——落进凹陷里的影子；
+   *   · 下沿——光从对面那道边翻出来时蹭到的一线亮。
+   * 只给一道扁平阴影，只会让上边看起来发脏；一对才被眼睛读成深度。
+   */
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.06), inset 0 -1px 0 rgba(255, 255, 255, 0.55);
+}
+
+/*
+ * Dark theme: the fill the design supplies composites to #121212 on a #161616 canvas - four levels of
+ * grey, which is not enough to read as a depression on its own. The depth therefore has to come from
+ * the shadow, which can be as strong as it likes without touching the palette: a deeper, darker
+ * shadow inside, a whisper of light on the lower rim, and a weaker border (a bright outline all the
+ * way round says "raised", which is the opposite of what this control is).
+ *
+ * 深色：设计给的填充在 #161616 画布上合成出 #121212——四级的灰，单靠它不足以读成凹陷。所以深度
+ * 交给阴影，阴影再重也不动配色：内部更深更暗，下沿一丝微光，边框反而要弱（四边一圈亮线说的是
+ * "凸起"，正好和这个控件相反）。
+ */
+[data-theme="dark"] .segmented {
+  border-color: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.45), inset 0 -1px 0 rgba(255, 255, 255, 0.045);
 }
 
 .segmented__track {
   position: absolute;
-  top: 3px;
-  left: 3px;
-  height: 26px;
+  top: 4px;
+  left: 4px;
+  height: 28px;
   border-radius: var(--r-full);
-  background: var(--surface);
-  box-shadow: 0 1px 2px var(--line), 0 6px 14px -10px var(--btn-halo);
+  background: var(--glass-active-pill);
+  /*
+   * Three layers, and the order carries meaning: the inner highlight is listed first so it paints
+   * on top of the 1px ring, which is what makes the upper edge read as lit glass instead of as a
+   * border. The ring is an `inset 0 0 0 1px` shadow and not a real border because this element's
+   * width is written by JS from the item's offsetWidth - a border would make the pill 2px narrower
+   * than the item and the two would never line up.
+   *
+   * 三层，顺序有意义：内高光写在最前，所以压在 1px 环之上——上沿才像"受光的玻璃"而不是"一条
+   * 边"。环用 `inset 0 0 0 1px` 而不是真 border，是因为这个元素的宽度由 JS 按 item 的
+   * offsetWidth 写入；真 border 会让胶囊比 item 窄 2px，两者永远对不齐。
+   */
+  box-shadow: var(--glass-inner-highlight), inset 0 0 0 1px var(--glass-border),
+    var(--pill-shadow);
   transition: transform var(--dur-base) var(--ease-spring), width var(--dur-base) var(--ease-spring);
   pointer-events: none;
 }
@@ -69,36 +122,58 @@
 .segmented__item {
   position: relative;
   z-index: 1;
-  height: 26px;
-  padding: 0 16px;
+  height: 28px;
+  padding: 0 14px;
   border-radius: var(--r-full);
   font-size: var(--fs-small);
+  font-weight: 500;
   color: var(--ink-2);
   transition: color var(--dur-fast) var(--ease-out);
 }
 
 .segmented__item.is-active {
   color: var(--ink);
-  font-weight: 600;
 }
 
 .segmented__item:hover {
   color: var(--ink);
 }
 
+/* A folded tab. The attribute lands after `ui/segmented-fade.js` has animated the box to zero, and it
+ * has to win over everything the item sets itself: the bar is a flex row, so `display: none` is the
+ * only state where a removed item stops reserving a slot.
+ *
+ * 收起的分段。属性在 `ui/segmented-fade.js` 把盒子动画到零之后才落，而且必须压过这一项自己写的
+ * 所有东西：分段栏是一行 flex，只有 `display: none` 才能让被收起的项不再占位置。 */
+.segmented__item[hidden] {
+  display: none;
+}
+
 /* ── Ghost buttons · 幽灵按钮 ───────────────────────────── */
 
+/*
+ * Secondary action ("rescan"): a frosted sheet, not an outlined chip. The surface, the top inner
+ * highlight and the faint drop are the three things that make it read as glass; the border is only
+ * there to close the edge where the highlight does not reach.
+ *
+ * 次要动作（"重新扫描"）：一块磨砂薄片，不是描边芯片。表面、顶部内高光、极淡的投影这三样才是
+ * "玻璃"的来源；边框只负责收住高光够不到的边。
+ */
 .ghost {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   height: 32px;
-  padding: 0 12px;
+  padding: 0 14px;
   border-radius: var(--r-full);
   font-size: var(--fs-tiny);
+  font-weight: 500;
   color: var(--ink-2);
-  border: 1px solid var(--line-strong);
-  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  background: var(--glass-surface);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-inner-highlight), var(--glass-shadow);
   transition: color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out),
     background var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
 }
@@ -110,8 +185,8 @@
 
 .ghost:hover {
   color: var(--ink);
-  border-color: var(--accent-ring);
-  background: var(--glass-strong);
+  border-color: var(--glass-border-hover);
+  background: var(--glass-surface-hover);
 }
 
 .ghost:active {
@@ -165,8 +240,8 @@
 
 .card:hover {
   transform: translateY(-3px);
-  border-color: var(--accent-ring);
-  box-shadow: var(--shadow-card-hover), 0 0 0 4px var(--accent-soft);
+  border-color: var(--glass-border-hover);
+  box-shadow: var(--shadow-card-hover);
 }
 
 .card:hover .card__glow {
@@ -174,8 +249,11 @@
 }
 
 .card.is-selected {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent), 0 20px 44px -26px var(--btn-halo);
+  /* Selected is a change of *surface*, not a ring drawn round it - the same move the segmented pill
+   * makes. The ring was the last accent-coloured line left on this page. */
+  /   * 选中是"换一块面"，不是在周围画一圈——和分段滑块同一个动作。那圈线是这页上最后一处强调色。 */
+  border-color: var(--glass-border-hover);
+  box-shadow: var(--lg-inner), var(--lg-drop);
 }
 
 .card.is-disabled {
@@ -184,7 +262,7 @@
 
 .card.is-disabled:hover {
   transform: none;
-  border-color: var(--line);
+  border-color: var(--glass-border);
   box-shadow: var(--shadow-card);
 }
 
@@ -317,19 +395,23 @@
 .guide__item {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 12px 14px;
-  border-radius: var(--r-l);
-  background: var(--glass);
-  border: 1px solid var(--line);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  gap: 10px;
+  padding: 13px 15px;
+  /* 14px, the design's card radius - one step tighter than the device cards on purpose: these are
+   * hints, and giving them the same radius as real content makes them compete. */
+  /* 14px，设计稿的卡片圆角——故意比设备卡紧一档：它们是提示，圆角跟真正的内容一样大就会抢戏。 */
+  border-radius: 14px;
+  background: var(--glass-surface);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-inner-highlight), var(--glass-shadow);
   transition: border-color var(--dur-base) var(--ease-out), background var(--dur-base) var(--ease-out);
 }
 
 .guide__item:hover {
-  border-color: var(--accent-ring);
-  background: var(--glass-strong);
+  border-color: var(--glass-border-hover);
+  background: var(--glass-surface-hover);
 }
 
 .guide__index {
@@ -390,17 +472,31 @@
   margin-bottom: 6px;
 }
 
+/*
+ * The rings breathe at 3.2s. Two rings half a period apart, not one ring fading: the crossing is
+ * what reads as "listening" instead of "blinking", and it keeps the effect below the threshold
+ * where it pulls the eye away from the button underneath.
+ *
+ * 两个环以 3.2s 呼吸，相差半个周期——是"同一个"呼吸被两只环错开，不是各呼吸一次。交错的那一下才是
+ * "在听"的感觉，同步一闪就成了"在闪"。而且这个幅度压在眼睛会被它拽走的阈值之下，不会把注意力从
+ * 下面的按钮抢走。
+ */
 .empty__ring {
   position: absolute;
   inset: 0;
   border-radius: 50%;
   border: 1px solid var(--accent-ring);
   opacity: 0.55;
+  animation: radar-breathe 3.2s ease-in-out infinite;
+  transform-origin: center;
 }
 
 .empty__ring--slow {
   inset: 14px;
   border-color: var(--line-strong);
+  /* Half of 3.2s: the two rings are always moving in opposite directions. */
+  /* 3.2s 的一半：两只环永远朝相反方向走。 */
+  animation-delay: -1.6s;
 }
 
 .empty__core {
@@ -416,9 +512,17 @@
   font-weight: 600;
 }
 
+/*
+ * One tier up from the counters. `--ink-3` is the third step (placeholders, "0 clients") and lands at
+ * about 2.4:1, which is fine for a number you glance at and too quiet for a sentence you are meant
+ * to read - and this is the sentence that tells a first-time user what to do next.
+ *
+ * 比计数那类高一级。`--ink-3` 是第三档（占位符、"0 个进程"），对比约 2.4:1，瞥一眼的数字够用，
+ * 但这句话是要人读的——它告诉第一次打开的人接下来该干什么。
+ */
 .empty__desc {
   font-size: var(--fs-tiny);
-  color: var(--ink-3);
+  color: var(--ink-2);
 }
 
 /* ── Console · 控制台 ───────────────────────────────────── */
@@ -545,11 +649,19 @@
     background-color var(--dur-base) var(--ease-out);
 }
 
+/*
+ * Ready: solid, inverted - the darkest thing on a light page and the lightest thing on a dark one.
+ * This is the only element in the window allowed that much contrast, which is why it can carry the
+ * black/white swap without any colour at all.
+ *
+ * 就绪：实心、反转——浅色页上最黑的一件东西，深色页上最白的一件。整个窗口只有它被允许占这么高的
+ * 对比度，所以它靠纯黑纯白就能立住，不需要任何颜色。
+ */
 .btn--primary {
   color: var(--btn-ink);
   background: var(--btn-bg);
-  border: 1px solid var(--btn-border);
-  box-shadow: var(--btn-shadow);
+  border: 1px solid transparent;
+  box-shadow: var(--glass-shadow);
 }
 
 /* Pointer-following spot: --lx / --ly are written by motion.trackGlow() (0~100%) · 跟随指针的光斑：--lx / --ly 由 motion.trackGlow() 写入（0~100%） */
@@ -581,13 +693,14 @@
 
 /* Hover: outer glow spreads + lifts 1px (a beefed-up version of MCHOSE's hover shadow = 0 4px 27px rgba(0,0,0,.06)) · 悬停：外发光扩散 + 抬起 1px（MCHOSE 的 hover shadow = 0 4px 27px rgba(0,0,0,.06) 的加强版） */
 .btn--primary:hover:not(:disabled) {
-  box-shadow: var(--btn-shadow-hover);
+  background: var(--accent-bg-hover);
+  box-shadow: var(--glass-shadow), 0 10px 26px -14px rgba(0, 0, 0, 0.28);
   transform: translateY(-1px);
 }
 
 .btn--primary:active:not(:disabled) {
-  transform: translateY(0) scale(0.985);
-  box-shadow: 0 4px 14px -10px var(--btn-halo);
+  transform: translateY(0) scale(0.98);
+  box-shadow: var(--glass-shadow);
 }
 
 /*
@@ -599,12 +712,22 @@
  * 这里踩过坑：:disabled 只改了 color，底色被 body[data-phase="attached"] 的实心底色覆盖，
  * 结果深底配深字（浅色）/ 浅底配浅字（暗色）——按钮就变成"黑一坨 / 白一坨"，一个字都看不见。
  */
+/*
+ * Not ready: it stays on screen as a frosted sheet instead of a grey slab. A disabled control should
+ * read as "present but not available yet", not as a different kind of object - the same surface, the
+ * same edge, only the text steps down to `--text-muted` and the lift goes away.
+ *
+ * 未就绪：留在屏幕上的是同一块磨砂薄片，不是一块灰板。禁用态要读成"在这儿，但还不到时候"，而不是
+ * "换了个东西"——同样的表面、同样的边，只有文字降到 `--text-muted`、抬升去掉。
+ */
 .btn:disabled {
   cursor: not-allowed;
-  color: var(--ink-3);
-  background: var(--surface-3);
-  border-color: var(--line);
-  box-shadow: none;
+  color: var(--text-muted);
+  background: var(--glass-surface);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border-color: var(--glass-border);
+  box-shadow: var(--glass-inner-highlight);
   filter: none;
 }
 
@@ -612,15 +735,16 @@
 body[data-phase="injecting"] .btn--primary:disabled {
   color: var(--btn-ink);
   background: var(--btn-bg);
-  border-color: var(--btn-border);
+  border-color: transparent;
+  box-shadow: var(--glass-shadow);
 }
 
 /* Injection done: final state. Keep it solid + readable, with a soft status ring around it · 注入完成：终态。继续保持实心 + 可读文案，外面加一圈柔和的状态环 */
 body[data-phase="attached"] .btn--primary:disabled {
   color: var(--btn-ink);
   background: var(--btn-bg);
-  border-color: var(--btn-border);
-  box-shadow: 0 0 0 3px var(--accent-soft), var(--btn-shadow);
+  border-color: transparent;
+  box-shadow: var(--glass-shadow);
   cursor: default;
 }
 
@@ -779,9 +903,8 @@ html[data-mode="dark"] .themebtn__icon--dark {
   background: rgba(255, 255, 255, 0.03);
 }
 
-[data-theme="dark"] .segmented__track {
-  background: var(--surface-3);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+[data-theme="dark"] .choices__item.is-active {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.10);
 }
 
 [data-theme="dark"] .card {
@@ -1414,7 +1537,7 @@ html[data-mode="dark"] .themebtn__icon--dark {
   width: 14px;
   height: 14px;
   margin: 0;
-  accent-color: var(--accent, #d33);
+  accent-color: var(--accent, currentColor);
   cursor: pointer;
 }
 
@@ -1451,13 +1574,20 @@ html[data-mode="dark"] .themebtn__icon--dark {
   border-color: var(--line-strong);
 }
 
+/* A confirm-delete does have to be the heaviest thing in its own dialog, so it takes the invert
+ * fill - the same treatment as the launch button. Colour would be the fifth hue on the screen for a
+ * button whose label already says "delete".
+ * 确认删除确实得是那个对话框里最重的东西，所以它拿反转填充——和启动按钮同一种处理。一个标签已经
+ * 写着"删除"的按钮，不值得为它在这块屏幕上添第五种颜色。 */
 .modal__btn--danger {
-  background: #c0392b;
-  color: #ffffff;
+  background: var(--invert-bg);
+  color: var(--invert-fg);
+  border: 1px solid transparent;
 }
 
 .modal__btn--danger:hover {
-  background: #a93226;
+  background: var(--invert-bg);
+  opacity: 0.9;
 }
 
 .modal__btn[hidden] {
@@ -1762,17 +1892,32 @@ html[data-mode="dark"] .themebtn__icon--dark {
   margin-top: 12px;
 }
 
-/* The big button at the bottom is the "inject device" action, shown on the devices page only · 底部那颗大按钮是"注入设备"的动作，只在设备页出现 */
-body[data-view="log"] .connect__footer,
-body[data-view="settings"] .connect__footer,
-body[data-view="about"] .connect__footer {
+/* The big button at the bottom is the "inject device" action: devices page only. Stated as "anything
+ * that is not the devices page", not as a list of pages to hide it on — the list had gone stale and
+ * the button was still on the Plugins page, which is exactly the shape of bug a list invites.
+ *
+ * 底部那颗大按钮是"注入设备"的动作：只在设备页。写成"不是设备页的都收起来"，而不是一串要隐藏它的
+ * 页面名单——那份名单已经过时了，"启动"按钮还留在插件页上，而这正是名单式写法会招来的错。
+ *
+ * `data-view` is set on <body> by switchView, and the document ships with data-view="devices" so the
+ * first paint does not hide and re-show it.
+ * `data-view` 由 switchView 写在 <body> 上，文档本身带着 data-view="devices"，所以首帧不会先藏再显示。
+ */
+body:not([data-view="devices"]) .connect__footer {
   display: none;
 }
 
-/* Process count + rescan only make sense on the devices page; hide them on the other pages · 进程计数 + 重新扫描只对设备页有意义，其余页收起 */
-body[data-view="log"] .toolbar__right,
-body[data-view="settings"] .toolbar__right,
-body[data-view="about"] .toolbar__right {
+/* The rescan icon turns while the scan runs. The scan always took a moment; without this the button
+ * just greyed out, and on an unchanged result nothing on screen moved at all afterwards.
+ * 重扫进行时图标转起来。扫描本来就要一会儿；没有这个，按钮只是灰一下，而结果没变时之后屏幕上
+ * 什么都不会动。 */
+#btnRefresh.is-loading .ghost__icon {
+  animation: spin 900ms linear infinite;
+}
+
+/* Process count + rescan only make sense on the devices page. Same rule, same reason.
+ * 进程计数 + 重新扫描只对设备页有意义。同一条规则，同一个理由。 */
+body:not([data-view="devices"]) .toolbar__right {
   display: none;
 }
 
@@ -1892,6 +2037,76 @@ body[data-view="about"] .toolbar__right {
   font-size: 11px;
   line-height: 1.45;
   color: var(--ink-3);
+}
+
+/* ── Row highlight · 行高亮 ───────────────────────────────── */
+
+/* Every "label on the left, control on the right" row lights up under the pointer: settings, plugin
+ * configuration, the plugin page's rows and the onboarding sheet. One rule for all of them, because
+ * the gesture is the same gesture — a list that highlights in one place and not in another reads as
+ * broken rather than as a different component.
+ *
+ * The highlight has to be painted by something other than the row's own `background`. `.srow` and
+ * `.prow` carry no horizontal padding (the card around them does), so a background on the row would
+ * begin at the first character and end at the last control — a stripe through the text, not a row.
+ * A `::before` absolutely positioned past the row box reaches into that padding and stops there;
+ * being out of flow, it changes neither the row's height nor the list's layout. Only the paint moves.
+ *
+ * 每一条"左标签、右控件"的行都会在指针下亮起：设置、插件配置、插件页的行、引导页的设置卡。所有行共用
+ * 一条规则，因为那本来就是同一个手势——在某个界面会亮、另一个界面不亮，读起来像坏了，而不是像两个
+ * 不同的组件。
+ *
+ * 高亮不能由行自己的 `background` 来画。`.srow` 与 `.prow` 没有横向内边距（内边距在它们外面的卡片上），
+ * 直接给行加背景会从第一个字符开始、到最后一个控件结束——那是横穿文字的一道条纹，不是一行。用绝对定位
+ * 的 `::before` 伸进那段内边距并在那里停住；它脱离文档流，所以行高与列表布局都不会变，动的只有绘制。
+ */
+.srow,
+.prow {
+  position: relative;
+  /* Creates a stacking context so the -1 below cannot slip behind the card's own background.
+   * 建立层叠上下文，免得下面的 -1 钻到卡片自己的背景后面去。 */
+  isolation: isolate;
+}
+
+.srow::before,
+.prow::before {
+  content: '';
+  position: absolute;
+  /* 1px in from top and bottom keeps two neighbouring highlights from meeting on the dashed border;
+     -10px sideways reaches into the card's padding and never past it. */
+  /* 上下各内缩 1px，相邻两行的高亮不会在虚线边框上碰头；左右 -10px 伸进卡片的内边距，但不会越出去。 */
+  inset: 1px -10px;
+  z-index: -1;
+  border-radius: var(--r-s);
+  /* One step past the card's own surface. In the dark theme that is lighter, in the light theme
+     darker — both directions read as "this row", which is what a hover tint is for. `--surface-2`
+     sits only a few levels away from the card in either theme and was too faint to notice. */
+  /* 比卡片自己的表面多一档。暗色主题下是变亮，亮色主题下是变深——两个方向都读作"就是这一行"，
+     而这也正是悬停底色的用处。`--surface-2` 在两个主题里都离卡片只有几个色阶，根本看不出来。 */
+  background: var(--surface-3);
+  opacity: 0;
+  pointer-events: none;
+  /* 220ms is `--dur-base`: long enough to read as a transition, short enough that the pointer never
+     outruns it. Fading opacity rather than animating a colour keeps it on the compositor. */
+  /* 220ms 就是 `--dur-base`：长到能被看作过渡，又短到指针不会跑到它前面。过渡 opacity 而不是颜色，
+     这样它能留在合成层上。 */
+  transition: opacity var(--dur-base) var(--ease-out);
+}
+
+.srow:hover::before,
+.prow:hover::before {
+  opacity: 1;
+}
+
+/* The onboarding rows already have horizontal padding of their own, so their background can be the
+ * row itself — no pseudo-element needed, and it stops exactly at the card's rounded edge. */
+/* 引导页的行自己就有横向内边距，所以背景可以直接画在行上——不需要伪元素，而且它会正好停在卡片的圆角边。 */
+.obset__row {
+  transition: background-color var(--dur-base) var(--ease-out);
+}
+
+.obset__row:not(.is-disabled):hover {
+  background: var(--surface-3);
 }
 
 .srow__ctl {
@@ -2321,7 +2536,7 @@ body[data-view="about"] .toolbar__right {
 }
 
 .pcard.is-broken {
-  border-color: var(--danger, #b4453b);
+  border-color: var(--danger-border);
 }
 
 .pcard__head {
@@ -2405,8 +2620,8 @@ body[data-view="about"] .toolbar__right {
 }
 
 .pbadge--bad {
-  border-color: var(--danger, #b4453b);
-  color: var(--danger, #b4453b);
+  border-color: var(--danger-border);
+  color: var(--danger-border);
 }
 
 .plugins__empty {
@@ -2452,8 +2667,8 @@ body[data-view="about"] .toolbar__right {
   gap: 10px;
   padding: 12px;
   border-radius: var(--r-m);
-  border: 1px solid var(--danger, #b4453b);
-  color: var(--danger, #b4453b);
+  border: 1px solid var(--danger-border);
+  color: var(--ink);
   font: 500 12px/1.5 var(--font-sans);
 }
 
@@ -2568,8 +2783,8 @@ body[data-view="about"] .toolbar__right {
 }
 
 .ghost--danger {
-  color: var(--danger, #b4453b);
-  border-color: var(--danger, #b4453b);
+  color: var(--danger-border);
+  border-color: var(--danger-border);
 }
 
 /* The plugin's settings block: the client config path, then the same rows the settings page used */
@@ -2796,20 +3011,24 @@ body[data-view="about"] .toolbar__right {
   stroke-linecap: butt;
 }
 
+/* The marching dashes are drawn in ink now. They were the only cyan in the window, and a drop
+ * target does not need a hue to say "put it here" - motion and a dashed edge already say it.
+ * 走动的虚线改用墨色。它们曾是窗口里唯一的青色，而一个投放区不需要色相来说明"放这儿"——动起来的
+ * 虚线段和虚线边已经说了。 */
 .plugins__dropDash--lead {
-  stroke: #1c9bc6;
+  stroke: var(--ink-3);
   stroke-dasharray: 1 11;
   stroke-dashoffset: -0.5;
 }
 
 .plugins__dropDash--body {
-  stroke: #1fc7ff;
+  stroke: var(--ink-2);
   stroke-dasharray: 5 7;
   stroke-dashoffset: -1.5;
 }
 
 .plugins__dropDash--tail {
-  stroke: #1c9bc6;
+  stroke: var(--ink-3);
   stroke-dasharray: 1 11;
   stroke-dashoffset: -6.5;
 }
@@ -2947,12 +3166,148 @@ body[data-view="about"] .toolbar__right {
   overflow: hidden;
 }
 
+/* The slot owns the space and the position; the foot sits in it and decides its height, the bar is
+ * laid over it. They are siblings, not parent and child: fading the foot must not fade the bar with
+ * it — opacity on an ancestor multiplies down, and a bar inside a hidden row is a bar nobody sees
+ * while every number in it is still correct.
+ *
+ * 槽决定空间与定位；那一行坐在里面并决定高度，进度条盖在上面。两者是兄弟，不是父子：淡出那一行不能
+ * 连带把进度条一起淡掉——祖先的 opacity 是往下乘的，而一条藏在不可见行里的进度条，是"数字全对、什么也
+ * 看不见"。
+ * 这一行本身从不移动，所以即使它看不见，卡片高度也还是它决定的。 */
+.scard__slot {
+  position: relative;
+  margin-top: auto;
+}
+
 .scard__foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin-top: auto;
+  transition: opacity 220ms var(--ease-out), transform 220ms var(--ease-out);
+}
+
+/* The bar arrives on top of the foot, fades and settles: no height change, no reflow, no jump. */
+/* 进度条落在那一行上，淡入并落定：不改变高度、不重排、不跳动。 */
+.scard__progress {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  opacity: 0;
+  transform: translateY(4px);
+  pointer-events: none;
+  transition: opacity 220ms var(--ease-out), transform 220ms var(--ease-out);
+}
+
+.scard[data-phase="downloading"] .scard__foot {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+.scard[data-phase="downloading"] .scard__progress {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.scard__bar {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.scard__bar > i {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 180ms linear;
+}
+
+/* No `Content-Length`: a bar with no percentage has to look like "working", not like "0%".
+ * 没有 `Content-Length` 时：一根没有百分比的进度条必须看起来像"在做事"，而不是"0%"。 */
+.scard__bar.is-unknown > i {
+  width: 40% !important;
+  animation: scard-sweep 1.1s var(--ease-out) infinite;
+}
+
+@keyframes scard-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
+.scard__progressRow {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font: 400 11px/1 var(--font-sans);
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.scard__progressRight {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-left: auto;
+  min-width: 0;
+}
+
+.scard__pct {
+  flex: none;
+  font: 600 11px/1 var(--font-mono);
+  color: var(--ink-2);
+  /* A fixed width for the number: without it the row twitches every time the percentage gains a
+   * digit, and the size beside it moves with it.
+   * 给这个数字一个固定宽度：没有它，百分比每多一位整行都会抖一下，旁边的大小也跟着动。 */
+  min-width: 3.2em;
+}
+
+.scard__size,
+.scard__speed {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Finished: the bar stays at 100% for a beat, then the foot comes back. Colour is the only thing
+ * that changes, so nothing moves while the user reads the number.
+ * 完成：进度条停在 100% 一拍，然后那一行回来。变的只有颜色，所以用户看那个数字时没有任何东西在动。 */
+.scard__progress.is-done .scard__bar > i {
+  background: var(--success);
+}
+
+.scard__progress.is-done .scard__pct {
+  color: var(--success);
+}
+
+/* Reduced motion: the two layers still swap, they just do it without travelling. 60 ms is short
+ * enough to read as "instant" without being a hard cut — the same choice the media page makes.
+ * 减少动态效果：两层照样互换，只是不带位移。60 毫秒短到读起来是"立即"，又不至于像硬切——与媒体页
+ * 的选择一致。 */
+@media (prefers-reduced-motion: reduce) {
+  .scard__foot,
+  .scard__progress {
+    transition-duration: 60ms;
+    transform: none;
+  }
+
+  .scard[data-phase="downloading"] .scard__foot,
+  .scard[data-phase="downloading"] .scard__progress {
+    transform: none;
+  }
+
+  .scard__bar.is-unknown > i {
+    animation-duration: 2s;
+  }
 }
 
 .scard__meta {
@@ -2966,6 +3321,51 @@ body[data-view="about"] .toolbar__right {
 
 .scard__install {
   flex: none;
+}
+
+/* Two buttons instead of one, when a plugin is installed and the cloud is ahead. `flex: none` on the
+ * pair keeps the meta line absorbing the leftover width, so a long author name shortens itself rather
+ * than pushing the buttons off the card. */
+/* 已经装了且云端更新时，是一个按钮变两个。整组 `flex: none`，让左侧那行文字吃掉剩余的宽度——过长的
+ * 作者名会自己截断，而不是把按钮挤出卡片。 */
+.scard__actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.scard__actions:empty {
+  display: none;
+}
+
+/* Remove is the destructive one, so it stays quiet until hovered: the card's business is "update is
+ * available", and a red outline competing with it would read as the opposite. */
+/* 删除是有破坏性的那个，所以它安静地待着，悬停才响：卡片要说的是"有更新可装"，一个红色描边去跟它抢
+ * 注意力会读出相反的意思。 */
+.scard__remove:hover:not(:disabled) {
+  color: var(--danger);
+  border-color: var(--danger-border);
+}
+
+.scard__local {
+  margin-inline-start: 6px;
+  color: var(--ink-4);
+}
+
+/* The sentence that stands where the button would be, when this launcher is too old for the plugin.
+ * Right-aligned and allowed to wrap: it is the only thing on that line, and clipping it would remove
+ * the one piece of information — the version to update to — that makes it useful. */
+/* 启动器太旧时，站在按钮该在位置上的那句话。右对齐、允许换行：那一行上只有它，而截断它正好会删掉
+ * 唯一有用的信息——要升到哪个版本。 */
+.scard__requires {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  text-align: right;
+  font: 400 11px/1.5 var(--font-sans);
+  color: var(--ink-2);
+  white-space: normal;
 }
 
 /* Install in flight: the label is already "安装中…", so the button only has to look inert. */
@@ -3093,8 +3493,15 @@ body[data-view="about"] .toolbar__right {
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: var(--ready-bg);
-  color: var(--ready);
+  /* These two were `--ready-bg` / `--ready`, neither of which is defined anywhere - the marker had
+   * been rendering as a transparent circle with inherited text. Inverted is what it always wanted to
+   * be: a 14px dark dot with a light glyph is the quietest thing in this window that still cannot be
+   * missed. */
+  /* 这两个原本是 `--ready-bg` / `--ready`，两个变量在哪儿都没定义——标记一直是个透明圆圈配继承来的
+   * 文字色。反转才是它本来要的：14px 的深色圆点配浅色字形，是这个窗口里最安静、又绝不会被漏看的
+   * 东西。 */
+  background: var(--invert-bg);
+  color: var(--invert-fg);
   font: 600 10px/1 var(--font-mono);
   pointer-events: none;
 }
@@ -3168,11 +3575,681 @@ body[data-view="about"] .toolbar__right {
   border-style: dashed;
 }
 
-/* ── Replays & islands · 回放与岛屿 ──────────────────────────────
-   Built on the plugin grid's tile (`.pcard`) so both pages read as the same family; only what the
-   files need on top — stats, a row of actions, the inline rename and the game status chip.
-   沿用插件网格的格子（`.pcard`），两页看起来是同一家族；只补上文件需要的东西——统计、一排动作、
-   原地改名和游戏状态标签。 */
+
+/* ══════════════════════════════════════════════════════════════════════════════
+ * Liquid glass · 液态玻璃
+ *
+ * 这一段全部是覆盖规则，追加在文件末尾靠"后写胜出"生效：上面原有的选择器、尺寸、
+ * 间距、层级一个都没动，这里只换三样 —— 背景、背景模糊、边缘与阴影。
+ *
+ * 玻璃分两层看：
+ *   面 —— 半透明底 + backdrop-filter，把背后的网格和冷调光斑糊开，透出明暗；
+ *   边 —— --lg-inner 的四条 inset 阴影给"上亮、下暗、左右次之"的厚度。这是玻璃和
+ *          "半透明白块"唯一的区别，也是单靠 border 做不到的部分。
+ *
+ * 没有用 ::after 画渐变描边：.panel 没有 position: relative，加一层绝对定位的伪元素
+ * 会改掉它内部绝对定位子元素的包含块 —— 那是布局改动，不在这次的范围内。
+ * ══════════════════════════════════════════════════════════════════════════════ */
+
+/* ── 面 ── */
+
+.card,
+.pcard,
+.scard,
+.about-card,
+.pdetail__section--panel,
+.panel {
+  background: var(--lg-sheen), var(--lg-fill);
+  backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
+  /* Two layers only. `--lg-drop` is already the design's soft shadow, so stacking the old
+   * `--shadow-card` on top of it put a 40px penumbra under a 6px one and the card looked dirtier
+   * than the page it sits on. */
+  /* 只留两层。`--lg-drop` 本身就是设计里的那层柔影，再叠一次旧的 `--shadow-card` 等于在 6px 的
+   * 影子下面又压 40px 的，卡片反而比它所在的页面还脏。 */
+  box-shadow: var(--lg-inner), var(--lg-drop);
+}
+
+/* 弹窗类的投影各不相同（离页面更远，阴影要重），逐条保留原值，只补内边。 */
+
+.upd {
+  background: var(--lg-sheen), var(--lg-fill);
+  backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
+  box-shadow: var(--lg-inner), var(--lg-drop), 0 24px 60px rgba(0, 0, 0, 0.28);
+}
+
+.modal__card {
+  background: var(--lg-sheen), var(--lg-fill);
+  backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
+  box-shadow: var(--lg-inner), var(--lg-drop), 0 24px 64px rgba(0, 0, 0, 0.32);
+}
+
+.hudstick__card {
+  background: var(--lg-sheen), var(--lg-fill);
+  backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
+  box-shadow: var(--lg-inner), var(--lg-drop), 0 24px 64px rgba(0, 0, 0, 0.34);
+}
+
+/* 暗色下 [data-theme="dark"] .card { background: var(--surface) } 的特异性比单类高，
+ * 不补这一段，暗色主题的玻璃会被打回不透明。 */
+
+[data-theme="dark"] .card,
+[data-theme="dark"] .pcard,
+[data-theme="dark"] .scard,
+[data-theme="dark"] .about-card,
+[data-theme="dark"] .pdetail__section--panel,
+[data-theme="dark"] .panel,
+[data-theme="dark"] .upd {
+  background: var(--lg-fill);
+}
+
+/* 悬停与选中把 box-shadow 整条重写过，玻璃内边会丢 —— 这里补回去。 */
+
+.card:hover {
+  box-shadow: var(--lg-inner), var(--lg-drop), 0 10px 24px -16px rgba(0, 0, 0, 0.16);
+}
+
+.card.is-selected {
+  /* Same move as the segmented pill: the surface goes one step more solid and the edge one step
+   * stronger. The old accent ring was a separate line drawn around the card — the thing the
+   * WeChat reference does not do.
+   * 和分段滑块同一个动作：面更实一档、边更强一档。原来的 accent 描边是在卡片外面又画一条线，
+   * 正是微信那套不做的。 */
+  background: var(--lg-fill-strong);
+  box-shadow: var(--glass-inner-highlight), inset 0 0 0 1px var(--glass-border-hover),
+    var(--lg-drop);
+}
+
+.card.is-disabled:hover {
+  box-shadow: var(--lg-inner), var(--lg-drop);
+}
+
+/* ── 面板的 sticky 头：滚动内容从它下面过，浓度要高一些才挡得住 ── */
+
+.panel__head {
+  background: var(--lg-fill-strong);
+  backdrop-filter: blur(var(--lg-blur-sm)) saturate(var(--lg-sat));
+  -webkit-backdrop-filter: blur(var(--lg-blur-sm)) saturate(var(--lg-sat));
+}
+
+/* ── 芯片、分段控件、幽灵按钮 ── */
+
+/*
+ * `.segmented` is deliberately absent: its shadow is the groove (`inset 0 1px 2px`), and this rule
+ * sits later in the file at the same specificity, so listing it here silently flattened the
+ * depression back into a flat chip - which is exactly what it looked like before.
+ *
+ * 这里故意不列 `.segmented`：它的阴影是那道凹槽（`inset 0 1px 2px`），而这条规则在文件里更靠后、
+ * 特异性又相同，一列进来就会把凹陷压回一块平片——正是它改之前的样子。
+ */
+.chip,
+.ghost {
+  box-shadow: var(--lg-inner);
+}
+
+
+/* Both themes use the same token, and the dark-theme selector stays only so that a future
+ * high-specificity `[data-theme="dark"]` rule elsewhere cannot pull the pill back to fill-strong
+ * the way it did before.
+ *
+ * 两种主题用同一个令牌。暗色那条选择器保留，只是为了将来别处再冒出高特异性的
+ * `[data-theme="dark"]` 规则时，滑块不会又被拉回 fill-strong——上一版就是这么被盖掉的。
+ */
+.segmented__track {
+  background: var(--pill-active);
+}
+
+/*
+ * One dark-theme override is enough, and it must not restate `box-shadow`: two older copies of this
+ * selector carried a flat `0 1px 2px` each, and at 0,2,0 they beat the three-layer shadow on the base
+ * rule - so the dark pill lost its top inner highlight and its 1 px ring while the base rule still
+ * looked correct in the file.
+ *
+ * 深色只留一条覆盖，而且不许再写 `box-shadow`：这个选择器以前有两份拷贝，各自带一条扁平的
+ * `0 1px 2px`，0,2,0 的特异性压过基础规则的三层阴影——于是深色滑块丢了顶部内高光和 1px 环，
+ * 而基础规则在文件里看上去还是对的。
+ */
+[data-theme="dark"] .segmented__track {
+  background: var(--pill-active);
+}
+
+/* ── 设置行里的小表面：数值输入、路径框、单选项 ── */
+
+.num__input,
+.pathbox__text,
+.mrow {
+  background: var(--lg-fill-soft);
+  backdrop-filter: blur(var(--lg-blur-sm));
+  -webkit-backdrop-filter: blur(var(--lg-blur-sm));
+}
+
+.mrow:hover:not(:disabled) {
+  background: var(--lg-fill-strong);
+}
+
+/* ── Toast 本来就在用 blur，只把内边统一成玻璃那套 ── */
+
+.toast {
+  box-shadow: 0 18px 40px -22px var(--btn-halo), var(--lg-inner);
+}
+
+/* is-glass 模式是"HUD 面板单独浮在游戏上"，页面外壳让开、只留一块面板。
+ * 那时 backdrop 里没有页面内容可糊，blur 只是每帧白烧 GPU —— 关掉，只保留半透明。 */
+html.is-glass .hudstick__card {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+
+/* ══════════════════════════════════════════════════════════════════════════════
+ * Liquid glass · 控件
+ *
+ * 上段处理的是"面"（卡片、面板、弹窗）；这一段处理"件"：开关、分段、下拉、
+ * 数值框、滑杆、路径框。同样全是覆盖规则，原有尺寸与位置一个都没改 ——
+ * 只换底、换边、换阴影、换反馈。
+ *
+ * 每类控件都按 liquidglass 那套"轨道 + 透镜"的思路：
+ *   轨道是凹进去的玻璃（内阴影压在底上）；
+ *   指针/滑块/选中态是凸出来的透镜（外投影 + 顶部内高光）。
+ * 一凹一凸，控件才有厚度，而不是两个色块叠在一起。
+ * ══════════════════════════════════════════════════════════════════════════════ */
+
+/* ── 开关：凹轨道 + 凸透镜 ── */
+
+.switch {
+  /* 用 --ink 的 12% 而不是 --lg-fill-soft：后者跟 --surface-2 走，暗色下几乎和卡片同色，
+   * 白拇指就浮在一块看不见的底上，开关的"开/关"读不出来。 */
+  background: color-mix(in srgb, var(--ink) 12%, transparent);
+  box-shadow: inset 0 1px 2px var(--lg-absorb), inset 0 0 0 1px var(--line-strong);
+}
+
+/* 开启态在暗色下不能直接用 --accent：那是纯白，白轨道配白滑块等于糊成一片。
+ * 中灰在两种主题下都能把滑块托出来。 */
+.switch[aria-checked="true"] {
+  background: var(--switch-on);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45), inset 0 -1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.switch__knob {
+  background: var(--knob-fill);
+  box-shadow: 0 1px 2px rgba(10, 10, 10, 0.34), 0 2px 6px -2px rgba(10, 10, 10, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 -1px 1px rgba(10, 10, 10, 0.10);
+}
+
+.switch:hover .switch__knob {
+  box-shadow: 0 1px 3px rgba(10, 10, 10, 0.38), 0 3px 8px -2px rgba(10, 10, 10, 0.26),
+    inset 0 1px 0 rgba(255, 255, 255, 0.98), inset 0 -1px 1px rgba(10, 10, 10, 0.10);
+}
+
+.switch:active .switch__knob {
+  /* 按住时透镜被拉长而不是缩小 —— 液体没有"缩小"这种形变，只有被拖着走。 */
+  width: 24px;
+}
+
+.switch[aria-checked="true"]:active .switch__knob {
+  width: 24px;
+  /* 拉长 4px 的同时左移 4px，右边缘不动 —— 否则拇指会顶出轨道。 */
+  transform: translateX(10px);
+}
+
+/* ── Segmented: only the motion lives here ── */
+
+/*
+ * The surface, the edge and the groove shadow are declared once, next to `.segmented__item` at the
+ * top of this file. This block used to restate them, and because it sits later at the same
+ * specificity it quietly won - which is how the groove turned back into a floating card and the
+ * pill lost its inner highlight while the numbers upstream still said otherwise.
+ *
+ * Do not put `background` or `box-shadow` back in here. If the groove needs a different value,
+ * change `--bg-segmented` / `--glass-active-pill` in tokens.css, so that both the rule and this
+ * note stay true.
+ *
+ * 表面、边和凹槽阴影只在文件顶部 `.segmented__item` 旁边声明一次。这一块以前把同样几条又写了一遍，
+ * 又因为位置更靠后、特异性相同而悄悄赢了下来——上游的数字明明是对的，凹槽却变回一张浮起来的卡、
+ * 滑块也丢了内高光，就是这么来的。
+ *
+ * 不要把 `background` 或 `box-shadow` 加回这里。凹槽真要换个值，就改 tokens.css 里的
+ * `--bg-segmented` / `--glass-active-pill`，规则和这段注释才都还是真的。
+ */
+.segmented__track {
+  /* 位移 260ms、宽度 520ms —— 这是“玻璃变液体”的全部秘密。
+   * 宽度比位移慢，切换途中滑块还没缩到目标宽度就已经滑到位，看起来是被拉长了再收回；
+   * 位移曲线带 1.30 的过冲，落位时轻轻弹一下。两条曲线错开，才有惯性而不是平移。 */
+  transition:
+    transform 260ms cubic-bezier(0.34, 1.30, 0.42, 1),
+    width 520ms cubic-bezier(0.62, 0, 0.24, 1);
+}
+
+.segmented__item {
+  transition: color var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
+}
+
+.segmented__item:hover:not(.is-active) {
+  color: var(--ink);
+}
+
+/* ── 二/三选一：同一套透镜，不再用实心黑块 ── */
+
+.choices {
+  background: var(--lg-fill-soft);
+  box-shadow: var(--lg-inner);
+}
+
+.choices__item {
+  transition: color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.choices__item:hover:not(.is-active) {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
+}
+
+.choices__item.is-active {
+  color: var(--ink);
+  background: var(--pill-active);
+  box-shadow: 0 1px 2px rgba(10, 10, 10, 0.06);
+}
+
+/* ── 下拉：原生 picker 换成页面内的玻璃面板 ──
+ * appearance: base-select 是这里唯一的开关 —— 不加它，展开层由系统绘制，任何 CSS 都碰不到
+ * （截图里那个灰底直角的列表就是它）。加了之后 ::picker(select) 才进入文档，可以被样式化。
+ */
+
+.select {
+  appearance: base-select;
+  border-radius: var(--r-full);
+  border-color: transparent;
+  background: var(--lg-sheen), var(--lg-fill);
+  backdrop-filter: blur(var(--lg-blur-sm)) saturate(var(--lg-sat));
+  -webkit-backdrop-filter: blur(var(--lg-blur-sm)) saturate(var(--lg-sat));
+  box-shadow: var(--lg-inner), var(--lg-drop);
+  transition: box-shadow var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
+}
+
+.select:hover {
+  border-color: transparent;
+  background: var(--lg-sheen), var(--lg-fill-strong);
+}
+
+.select:focus-visible {
+  outline: none;
+  box-shadow: var(--lg-inner), var(--lg-drop), 0 0 0 2px var(--accent-ring);
+}
+
+.select::picker-icon {
+  color: var(--ink-3);
+  transition: transform var(--dur-base) var(--ease-out);
+}
+
+.select:open::picker-icon {
+  transform: rotate(180deg);
+}
+
+.select::picker(select) {
+  appearance: base-select;
+  box-sizing: border-box;
+  margin-top: 6px;
+  padding: 6px;
+  border: 0;
+  border-radius: var(--r-m);
+  /* 浮层要挡得住下面的内容，浓度比卡片高；顶端一层很轻的高光当"玻璃边"。 */
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  backdrop-filter: blur(20px) saturate(1.1);
+  -webkit-backdrop-filter: blur(20px) saturate(1.1);
+  box-shadow: 0 26px 50px -26px rgba(10, 10, 10, 0.45), inset 0 1px 0 var(--lg-edge),
+    inset 0 0 0 1px var(--line);
+  color: var(--ink);
+}
+
+.select option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: calc(var(--r-m) - 6px);
+  font-size: 12px;
+  color: var(--ink-2);
+  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.select option:hover,
+.select option:focus-visible {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+.select option:checked {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.select option::checkmark {
+  color: var(--ink);
+}
+
+/* ── 数值框、文本输入、路径框：玻璃输入面 ── */
+
+.num__input,
+.text__input,
+.pathbox__text {
+  box-shadow: var(--lg-inner);
+}
+
+.num__input:hover,
+.text__input:hover {
+  border-color: var(--line-strong);
+}
+
+.num__input:focus-visible,
+.text__input:focus-visible {
+  outline: none;
+  border-color: transparent;
+  box-shadow: var(--lg-inner), 0 0 0 2px var(--accent-ring);
+}
+
+/* ── 滑杆：细轨道压一道内影，拇指做成小透镜 ── */
+
+.range__input::-webkit-slider-runnable-track {
+  background: var(--line-strong);
+  box-shadow: inset 0 1px 2px var(--lg-absorb);
+}
+
+.range__input::-webkit-slider-thumb {
+  background: var(--knob-fill);
+  box-shadow: 0 1px 2px rgba(10, 10, 10, 0.40), 0 2px 6px -2px rgba(10, 10, 10, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 0 0 1px rgba(10, 10, 10, 0.12);
+  transition: transform var(--dur-fast) var(--ease-spring);
+}
+
+.range__input:active::-webkit-slider-thumb {
+  transform: scale(1.12);
+}
+
+/* ── 小圆角按钮：插件卡的菜单键、弹窗按钮，补同一套边 ── */
+
+.pcard__menu,
+.modal__btn {
+  box-shadow: var(--lg-inner);
+}
+
+/* ── 胶囊的按压反馈：liquidglass 的按钮会"鼓起来 / 被压扁"。
+ * 只用 transform，不碰尺寸与位置 —— 位移不进布局，不会推挤任何东西。 ── */
+
+.chip {
+  transition: transform var(--dur-fast) var(--ease-spring), background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+}
+
+.ghost:hover,
+.chip:hover {
+  transform: translateY(-1px);
+}
+
+.ghost:active,
+.chip:active,
+.choices__item:active,
+.pcard__menu:active,
+.modal__btn:active {
+  transform: scale(0.96);
+}
+
+.segmented__item:active {
+  transform: scale(0.97);
+}
+
+
+/* ── 开关拇指：圆点改成胶囊，切换时被拉长再回弹 ──
+ * 40px 轨道、3px 内边、18px 拇指：开启位左边缘 = 40 - 3 - 18 = 19，减去 left 3，位移 16px。
+ * 宽度放大会改变这个算式，所以按压态的 transform 同步补了 4px。 */
+
+.switch__knob {
+  width: 20px;
+  border-radius: calc(22px / 2);
+  transition:
+    transform 300ms cubic-bezier(0.34, 1.40, 0.44, 1),
+    width 460ms cubic-bezier(0.62, 0, 0.24, 1),
+    background var(--dur-base) var(--ease-out),
+    box-shadow var(--dur-base) var(--ease-out);
+}
+
+.switch[aria-checked="true"] .switch__knob {
+  transform: translateX(14px);
+  /* 原规则用 --on-accent（暗色下是黑），会把透镜染黑；透镜在两种主题下都该是亮的。 */
+  background: var(--knob-fill);
+}
+
+/* ── 收尾：几块漏掉的小表面 ──
+ * 都是用户能直接看到、但上一轮没跟上的：弹窗的取消键、面板的状态徽章、插件控制的输入框、
+ * 更新说明区与它的进度轨道、商店回复块。内部那种"本来就该实心"的（图标底、HUD 模拟屏、
+ * 客户端小图标）保持原样，玻璃化只会把它们弄脏。 */
+
+.modal__btn--ghost {
+  background: var(--lg-fill-soft);
+  backdrop-filter: blur(var(--lg-blur-sm));
+  -webkit-backdrop-filter: blur(var(--lg-blur-sm));
+}
+
+.modal__btn--ghost:hover {
+  background: var(--lg-fill-strong);
+}
+
+.panel__state {
+  background: var(--lg-fill-soft);
+  box-shadow: var(--lg-inner);
+}
+
+.pctl__input {
+  background: var(--lg-fill);
+  backdrop-filter: blur(var(--lg-blur-sm));
+  -webkit-backdrop-filter: blur(var(--lg-blur-sm));
+  box-shadow: var(--lg-inner);
+}
+
+.pctl__input:focus-visible {
+  outline: none;
+  border-color: transparent;
+  box-shadow: var(--lg-inner), 0 0 0 2px var(--accent-ring);
+}
+
+.upd__notes {
+  background: var(--lg-fill-soft);
+  box-shadow: var(--lg-inner);
+}
+
+/* 4px 的轨道加不了内描边，加了就是一道灰缝；只把底换成玻璃色。 */
+.upd__bar {
+  background: var(--lg-fill-soft);
+  box-shadow: inset 0 1px 1px var(--lg-absorb);
+}
+
+.store__sample {
+  background: var(--lg-fill-soft);
+  box-shadow: var(--lg-inner);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════════
+ * 下拉：base-select 之后的行内布局
+ *
+ * appearance: base-select 把 <select> 变成 flex 容器，但 align-items 停在 `normal`：
+ * 文字按基线排、::picker-icon 被拉到 28px 高，两者一起把文字顶偏上；
+ * 再叠上原来的 padding: 0 8px，胶囊宽度刚好卡住内容，文字和箭头之间没有缝。
+ *
+ * 全部 12 个下拉都出自 settings-view.js 的 selectControl()，统一生成 <select class="select">，
+ * 所以改这一个类就覆盖：displayMode(6)、hudFontSource(2)、language(3)、color.0~7(各 16)。
+ * ══════════════════════════════════════════════════════════════════════════════ */
+
+.select {
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  /* 原 0 8px：左右各加 5px，文字和箭头两侧才都有呼吸空间 */
+  padding: 0 13px;
+  /* 最长中文选项「简体中文」「最后转向」约 48px，加箭头 14 + gap 6 + padding 26 = 94。
+   * 英文的「简体中文 (Simplified Chinese)」有 25 字符，会自然撑宽 —— 那是选中值决定的下限，
+   * 不设死宽度，否则中文界面会空出一大块。 */
+  min-width: 96px;
+  /* 让文字盒贴着字号，align-items: center 才是真的几何居中 */
+  line-height: 1;
+}
+
+.select::picker-icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+
+/* ══════════════════════════════════════════════════════════════════════════════
+ * 2.2.5 · 四处一致性修复
+ * ══════════════════════════════════════════════════════════════════════════════ */
+
+/* ① 这条覆盖原来是为了修「暗色滑块被压成一块 84% 黑 + 白字」的不一致，做法是给暗色也套一层
+ *    白渐变透镜。现在方向变了：滑块本身就是轨道上的一档明度——浅色压深、深色提亮，两边都不该
+ *    是白透镜。所以这里只保留同一档值和一层暗投影，不再贴渐变。
+ *    留着渐变的话，暗色下永远是一块亮塑料，浅色下的灰块根本没机会出现。 */
+/* ② 26px 高的按钮里，文字是 display:block + 继承来的 20.15px 行高 —— 上下留白不均。
+ *    换成 inline-flex 三件套，把基线那套偏移彻底绕开。引导页的同名控件一起。 */
+.segmented__item,
+.obseg__item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+/* ③ 滑块不再是"两种主题下都接近白的透镜"，而是轨道上的一档明度：
+ *    浅色是 #E8E8EC（压深），墨色字；深色是 20% 白（提亮），字必须翻成白色。
+ *    --ink 在暗色正好是 #fafafa，所以暗色直接用它。 */
+.segmented__item.is-active,
+.obseg__item.is-on {
+  color: #0a0a0a;
+}
+
+[data-theme="dark"] .segmented__item.is-active,
+[data-theme="dark"] .obseg__item.is-on {
+  color: var(--ink);
+}
+
+/* ④ 引导页 logo 的白底修在 onboarding.css 里 —— 这个文件比它先加载，
+ *    同特异性写在这里会被盖掉。 */
+/* ⑤ 插件卡禁用态原来是瞬间跳透明度；补上过渡，让它和开关的滑动同时发生。 */
+.pcard {
+  transition: border-color 140ms ease, transform 140ms ease, opacity 220ms var(--ease-out);
+}
+
+/* ⑥ 引导页的分段只有颜色过渡，没有落位感。补一个 260ms 的收拢动画。 */
+.obseg__item.is-on {
+  animation: obseg-settle 260ms cubic-bezier(0.34, 1.3, 0.44, 1);
+}
+
+@keyframes obseg-settle {
+  from {
+    transform: scale(0.94);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+/* ⑦ 引导页步进器的两个圆钮：原来只有颜色变化，按压没有反馈。 */
+.obnum button {
+  transition: background 160ms var(--ease-out), color 160ms var(--ease-out),
+    transform 160ms var(--ease-spring);
+}
+
+.obnum button:active:not(:disabled) {
+  transform: scale(0.9);
+}
+
+
+/* ══════════════════════════════════════════════════════════════════════════════
+ * 下拉面板的展开 / 收起
+ *
+ * 入场靠 @starting-style，退场靠 display + overlay 的离散过渡。两条硬要求：
+ *
+ *   1. `overlay: auto` 必须显式写成属性。只在 transition 里点一笔不够 —— 元素一旦
+ *      离开 top-layer，浏览器就直接把它丢掉，后面的 opacity/transform 一行都不会跑。
+ *   2. transition 用 longhand。`display 190ms allow-discrete` 这种把 allow-discrete
+ *      塞进 shorthand 的写法不合法（它是 transition-behavior 的值），整条声明会被丢弃 ——
+ *      入场看着正常，退场却瞬间消失，原因就在这里。
+ *
+ * 方向：::picker 由 UA 定位并会自动上下翻转，但 CSS 拿不到"这次是往上还是往下"
+ * （transform-origin 不接受 anchor()）。取 top center —— 面板向下弹时正好从胶囊下沿
+ * 长出；向上弹时从面板顶边展开，位移只有 4px、缩放 4–7%，看不出破绽。
+ * ══════════════════════════════════════════════════════════════════════════════ */
+
+.select::picker(select) {
+  /* 收起：缩回胶囊，ease-in */
+  overlay: auto;
+  display: none;
+  opacity: 0;
+  transform: scale(0.96, 0.93) translateY(-4px);
+  transform-origin: top center;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 190ms;
+  transition-timing-function: ease-in;
+  transition-behavior: allow-discrete;
+}
+
+.select:open::picker(select) {
+  display: block;
+  opacity: 1;
+  transform: none;
+  /* 展开：ease-out，同样 190ms */
+  transition-timing-function: ease-out;
+}
+
+@starting-style {
+  .select:open::picker(select) {
+    display: block;
+    opacity: 0;
+    transform: scale(0.96, 0.93) translateY(-4px);
+  }
+}
+
+/* 系统开了"减少动态效果"就只留淡入淡出，不做缩放 —— 前庭功能敏感的人对缩放最难受。 */
+@media (prefers-reduced-motion: reduce) {
+  .select::picker(select) {
+    transform: none;
+    transition-duration: 160ms;
+  }
+
+  @starting-style {
+    .select:open::picker(select) {
+      transform: none;
+    }
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════════
+ * Replays & islands · 回放与岛屿
+ *
+ * The two pages are a file manager for what the `bridgetap-replays` plugin keeps on disk. They are
+ * built on the plugin grid's tile (`.pcard`), the same chips and the same ghost buttons, so the
+ * three pages read as one family; only what the files need on top is declared here — a row of
+ * action buttons, the inline rename box, the stats line and the search field.
+ *
+ * This section sits at the end of the file on purpose. It only declares classes that did not exist
+ * before, so it cannot fight the liquid-glass overrides above it, and reading the file top to
+ * bottom is enough to know what wins. Adding to it must not touch a selector that already has a
+ * rule higher up — if a shared piece needs a different look here, give it a `.media__*` descendant
+ * instead.
+ *
+ * 两页是 `bridgetap-replays` 插件磁盘文件的管理器。它们沿用插件网格的格子（`.pcard`）、同一套芯片和
+ * 幽灵按钮，所以三页读起来是一族；这里只声明文件额外需要的东西——一排动作按钮、原地改名框、
+ * 统计行和搜索框。
+ *
+ * 这一段故意放在文件末尾。它只声明以前不存在的类，因此不会跟上面的液态玻璃覆盖段打架，从上往下读
+ * 就能知道谁生效。往这里加东西时不许动上面已有规则的选择器——若某块共享部件在这里要不一样，
+ * 用 `.media__*` 后代选择器另写一条。
+ * ══════════════════════════════════════════════════════════════════════════════ */
+
+/* ── Bar: game chip + search on the left, actions on the right ── */
+
 .media__left {
   display: flex;
   align-items: center;
@@ -3184,22 +4261,35 @@ body[data-view="about"] .toolbar__right {
   flex: none;
 }
 
+/* A search field, not a settings input: round, small, and borrowing the glass inner shadow of
+   `.text__input` without its row layout. */
+/* 搜索框而不是设置项输入框：圆角、小、借用 `.text__input` 的玻璃内阴影，但不借它的行内布局。 */
 .media__search {
   width: 200px;
-  padding: 5px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  background: var(--surface);
+  padding: 5px 12px;
+  border-radius: var(--r-full);
+  border: 1px solid transparent;
+  background: var(--lg-sheen), var(--lg-fill);
   color: var(--ink);
-  font: 500 12px/1.4 var(--font-sans);
+  font: 500 var(--fs-tiny) / 1.4 var(--font-sans);
+  box-shadow: var(--lg-inner);
   outline: none;
+  transition: box-shadow var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
 }
 
-.media__search:focus,
-.media__rename:focus,
-.media__select:focus {
-  border-color: var(--line-strong);
+.media__search::placeholder {
+  color: var(--ink-4);
 }
+
+.media__search:hover {
+  background: var(--lg-sheen), var(--lg-fill-strong);
+}
+
+.media__search:focus-visible {
+  box-shadow: var(--lg-inner), 0 0 0 2px var(--accent-ring);
+}
+
+/* ── Card ── */
 
 .media__card {
   cursor: default;
@@ -3209,18 +4299,29 @@ body[data-view="about"] .toolbar__right {
   cursor: text;
 }
 
+/* The name turns into an input in place, so it keeps the title's weight and only swaps the surface:
+   a full-height box would resize the card and shove the whole grid around on every rename. */
+/* 名字原地变成输入框，所以字重跟标题一致、只换表面：给足高度会让卡片变高，每改一次名整片网格都跳。 */
 .media__rename {
   min-width: 0;
   width: 100%;
-  padding: 2px 6px;
-  border-radius: 6px;
-  border: 1px solid var(--line);
-  background: var(--surface);
+  padding: 2px 8px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: var(--lg-sheen), var(--lg-fill-strong);
   color: var(--ink);
-  font: 600 14px/1.3 var(--font-sans);
+  font: 600 14px / 1.3 var(--font-sans);
+  box-shadow: var(--lg-inner);
   outline: none;
 }
 
+.media__rename:focus-visible {
+  box-shadow: var(--lg-inner), 0 0 0 2px var(--accent-ring);
+}
+
+/* The keep/star toggle. Gold rather than the accent: it has to read as "kept" next to the status
+   badge, which already sits in the accent's neighbourhood. */
+/* 保留/星标开关。用金色而不是主色：它得在状态徽标旁边一眼读成"已保留"，而徽标已经占着主色附近。 */
 .media__star {
   flex: none;
   min-width: 0;
@@ -3230,8 +4331,11 @@ body[data-view="about"] .toolbar__right {
   color: var(--ink-3);
 }
 
+/* The star was gold. It does not need to be: an outlined star turns into a filled one, and that
+ * shape change is the signal. Ink at full strength, nothing else.
+ * 星标原来是金色。它不需要：空心星变成实心星，这个形状变化本身就是信号。满墨色，别的都不要。 */
 .media__star.is-on {
-  color: #d9a320;
+  color: var(--ink);
 }
 
 .media__stats {
@@ -3242,48 +4346,700 @@ body[data-view="about"] .toolbar__right {
 }
 
 .media__time {
-  font: 600 13px/1.3 var(--font-mono);
+  font: 600 var(--fs-small) / 1.3 var(--font-mono);
   color: var(--ink);
 }
 
+/* Green "success" becomes a stronger edge plus full ink: the word is already the state, the
+ * border only has to say "this one is the important one in the row".
+ * 绿色的"成功"换成更强的边加满墨色：状态本来就写在字里，边框只需要说"这一行里这个是重点"。 */
 .media__badge--ok {
-  border-color: #3f9b5b;
-  color: #3f9b5b;
+  border-color: var(--ink-2);
+  color: var(--ink);
 }
 
+/* Two lines maximum: a server name can be arbitrarily long, and three lines of meta is enough to
+   make one card twice the height of its neighbour. */
+/* 最多两行：服务器名可以任意长，三行元信息足以让一张卡高过邻居一倍。 */
 .media__meta {
   -webkit-line-clamp: 2;
   line-clamp: 2;
 }
 
+/* `margin-top: auto` pins the buttons to the bottom, so cards of unequal text height still line
+   their action rows up. */
+/* `margin-top: auto` 把按钮按到底部，文字高度不等的卡片动作行仍然对齐。 */
 .media__tools {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
-  margin-top: auto;
+  /* Pinning the row to the bottom used to happen here. It moved to `.media__actions`, which is the
+   * wrapper that is actually a child of the card now; an auto margin on a grid item with no room to
+   * give does nothing.
+   * 把这一行按到底部这件事以前在这里做。它搬到了 `.media__actions`——现在真正作为卡片子元素的是
+   * 那层包装；一个没有余量可分的 grid 子项上的 auto margin 不起作用。 */
 }
 
 .media__spacer {
   flex: 1 1 auto;
 }
 
+/* The one action that does something in the game rather than to the file: heavier border and
+   darker text, no fill — a filled button here would compete with the primary buttons elsewhere. */
+/* 唯一一个作用在游戏里而不是文件上的动作：边框重一点、字色深一点，不填色——填了会跟别处的主按钮抢眼。 */
 .media__primary:not(:disabled) {
   border-color: var(--line-strong);
   color: var(--ink);
   font-weight: 600;
 }
 
+/* Rotation picker. It carries `.select` for the glass picker and the 190 ms open/close; these
+   declarations only shrink it to fit beside a small button, and must not restate the surface
+   (background / border / radius) or the picker's own panel would inherit this size. */
+/* 旋转选择器。它带着 `.select` 以取得玻璃下拉与那 190ms 展开/收起；这里只把它缩到能跟小按钮并排，
+   不许重写表面（背景 / 边框 / 圆角），否则下拉面板会连这个尺寸一起继承。 */
 .media__select {
-  padding: 3px 6px;
-  border-radius: 8px;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--ink);
-  font: 500 11px/1.3 var(--font-mono);
-  outline: none;
+  padding: 3px 8px;
+  font: 500 11px / 1.3 var(--font-mono);
 }
 
+/* The bottom hint on a page where nothing can be played or placed. */
+/* 一页什么都放不了时的底部提示。 */
 .media__foot {
   text-align: center;
+}
+
+/* ── Multi-select · 多选 ─────────────────────────────────── */
+
+/* The star and the check share one slot and cross-fade. The star stays in flow and keeps defining the
+ * box; the check is centred on top of it, so entering edit mode moves nothing — not the title, not
+ * the grid.
+ *
+ * 星标和选择框共用一个位置，交叉淡入淡出。星标留在流里、继续决定这个盒子的尺寸；选择框叠在它正中间，
+ * 所以进编辑模式什么都不挪——标题不挪，网格也不挪。 */
+.media__mark {
+  position: relative;
+  flex: none;
+  display: flex;
+}
+
+.media__star {
+  transition: opacity 160ms ease, transform 160ms ease;
+}
+
+.media.is-editing .media__star {
+  opacity: 0;
+  transform: scale(0.72);
+  pointer-events: none;
+}
+
+.media__check {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 16px;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  border: 1px solid var(--line-strong);
+  background: var(--bg-subtle-fill);
+  color: transparent;
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.72);
+  pointer-events: none;
+  transition: opacity 160ms ease, transform 160ms ease, background-color 160ms ease,
+    border-color 160ms ease, color 160ms ease;
+}
+
+/* The tick is two borders and a rotation: no glyph, so it cannot inherit the font's idea of "check"
+ * and cannot be a different size in the two languages.
+ * 勾是两条边框加一次旋转：不用字形，所以既不会继承字体对"勾"的理解，也不会在两种语言下大小不一。 */
+.media__check::after {
+  content: '';
+  width: 4px;
+  height: 7.5px;
+  margin-top: -2px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+
+.media.is-editing .media__check {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}
+
+.media__card[data-picked="1"] .media__check {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+}
+
+/* Selected card: a ring on the card's own edge, one colour step above the resting border. `outline`
+ * and not `box-shadow`, because `.pcard` already owns its shadow and `outline-color` transitions;
+ * it is drawn outside the border box, so nothing reflows.
+ *
+ * 选中的卡片：在卡片自己的边上来一圈，比静止态的边框高一档。用 `outline` 而不是 `box-shadow`——`.pcard`
+ * 的阴影已经有主，而 `outline-color` 是可以过渡的；它画在边框盒之外，所以不会引起重排。 */
+.media__card {
+  outline: 1px solid transparent;
+  outline-offset: 0;
+  transition: outline-color 150ms ease, border-color 150ms ease, transform 140ms ease,
+    opacity 220ms var(--ease-out);
+}
+
+.media__card[data-picked="1"] {
+  outline-color: var(--ink);
+  border-color: var(--ink);
+}
+
+/* In edit mode the card itself is the control: the action row is folded away, so a click anywhere on
+ * the card lands on the card.
+ *
+ * 编辑模式下卡片本身就是控件：动作行已经折叠起来，所以卡片上任何一处点击都落在卡片上。 */
+.media.is-editing .media__card,
+.media.is-editing .media__name {
+  cursor: pointer;
+}
+
+/* The action row keeps its place out of edit mode and collapses on the way in.
+ *
+ * The row cannot animate its own height — a flex row is as tall as its content, so there is nothing to
+ * transition. The wrapper is a grid with one track; `1fr` → `0fr` interpolates, and it reaches zero
+ * without knowing how tall the row is. That matters: the row is two lines in Chinese, one in English,
+ * and three when the card is narrow, so a hardcoded height would be wrong on some client in some
+ * language.
+ *
+ * `margin-bottom: -10px` in the collapsed state cancels `.pcard`'s own gap. A zero-height child still
+ * contributes a gap, and without this the card keeps a 10px strip of nothing under its last line —
+ * exactly the leftover the collapse is supposed to remove.
+ *
+ * `overflow: clip` rather than `hidden`: the clip margin leaves the keyboard focus ring (2px ring at
+ * 2px offset) visible, while the row's contents are still cut off as the track closes.
+ *
+ * Timings are the page's own: 220ms and `--ease-out`, the same pair the tab row and the replay chips
+ * use, so entering edit mode reads as one motion rather than three.
+ *
+ * 动作行在非编辑态保留位置，进入时折起来。
+ *
+ * <p>那行不能动画自己的高度——flex 行的高度就是内容高度，没有可过渡的东西。包装层是一个单轨 grid，
+ * `1fr` → `0fr` 可以插值，而且不必知道那行多高就能收到 0。这一点很要紧：那行在中文下是两行、英文下
+ * 一行、卡片窄的时候三行，写死一个高度在某些客户端的某些语言下必然是错的。
+ *
+ * <p>折起态的 `margin-bottom: -10px` 抵消 `.pcard` 自己的 gap。高度为 0 的子元素仍然贡献一个 gap，
+ * 没有这一条，卡片最后一行下面会留一条 10px 的空白——正是折起来本该消掉的那种残留。
+ *
+ * <p>用 `overflow: clip` 而不是 `hidden`：clip margin 让键盘焦点环（2px 环、2px 偏移）不被切掉，
+ * 而轨道收起时行内容照样被裁掉。
+ *
+ * <p>时长用这一页自己的那一套：220ms 与 `--ease-out`，与分段栏和回放芯片同一个组合，所以进入编辑模式
+ * 读起来是一个动作而不是三个。
+ */
+.media__actions {
+  display: grid;
+  grid-template-rows: 1fr;
+  margin-top: auto;
+  overflow: clip;
+  overflow-clip-margin: 4px;
+  transition: grid-template-rows var(--dur-base) var(--ease-out),
+    margin-bottom var(--dur-base) var(--ease-out);
+}
+
+/* A grid item cannot shrink below its content without this, and the track would stop at the height of
+ * the last button instead of reaching zero.
+ * 没有这一条，grid 子项缩不到内容高度以下，轨道会停在最后一个按钮的高度上而不是收到 0。 */
+.media__actions > .media__tools {
+  min-height: 0;
+  transition: opacity var(--dur-base) var(--ease-out);
+}
+
+.media.is-editing .media__actions {
+  grid-template-rows: 0fr;
+  margin-bottom: -10px;
+}
+
+/* Gone, not dimmed: in edit mode a click anywhere on the card is a selection, and a 30%-opacity row
+ * of buttons that cannot be clicked reads as a rendering fault rather than a mode.
+ * 是消失而不是变暗：编辑模式下卡片上任何一处点击都是选中，而一行 30% 透明度、点不动的按钮看起来
+ * 像渲染坏了，而不像一个模式。 */
+.media.is-editing .media__tools {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The collapse is the one thing on this page that moves the layout rather than fading inside it, so
+ * it is the one thing worth shortening when the system asks for less motion. Not zero: a card that
+ * changed height between two frames is harder to follow than one that takes 90ms to do it.
+ * 这次折叠是这一页上唯一会推动布局而不只是在原地淡入淡出的东西，所以系统要求少动效时，要缩短的就是它。
+ * 但不能归零：一张在相邻两帧之间改变高度的卡，比用 90ms 变完的卡更难跟。
+ */
+@media (prefers-reduced-motion: reduce) {
+  .media__actions,
+  .media__actions > .media__tools {
+    transition-duration: 90ms;
+  }
+}
+
+/* Room at the bottom for the floating bar, or the last row could never be read while selecting.
+ * 底部给浮动条让出位置，否则选卡的时候最后一行永远看不清。 */
+.media.is-editing {
+  padding-bottom: 72px;
+}
+
+/* The selection box, fixed in the viewport rather than drawn in the grid's coordinates: the grid can
+ * be scrolling itself while the pointer is held near an edge, and a box anchored to the content would
+ * slide out from under the cursor at exactly that moment.
+ *
+ * `--accent-soft` is a 5% wash — the same one the pressed states use — so the box reads as a selection
+ * rather than as a new surface, and the 1px `--ink` edge matches the ring a selected card draws.
+ *
+ * 选择框，固定在视口里而不是画在网格坐标里：指针顶着边缘时网格会自己滚，锚在内容上的框恰好会在那一刻
+ * 从光标底下滑走。
+ *
+ * `--accent-soft` 是 5% 的一层——按下态用的也是它——于是一个框读起来像"选择"，而不是一块新表面；1px 的
+ * `--ink` 边与选中卡片画的那圈一致。 */
+.media__marquee {
+  position: fixed;
+  z-index: 60;
+  border: 1px solid var(--ink);
+  border-radius: 3px;
+  background: var(--accent-soft);
+  pointer-events: none;
+}
+
+/* While a box is being drawn, nothing in the grid is text to select: the browser's own selection would
+ * fight the gesture for the same pixels and leave card titles highlighted behind the box.
+ * 画框时网格里没有可选的文字：浏览器自带的选择会为同样的像素跟这次手势抢，还会在框后面留下高亮的
+ * 卡片标题。 */
+.media.is-editing .media__grid {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* The toggle carries its state as a ring, not as a fill. */
+/* 开关把状态写在边框上，而不是填色。 */
+.media__edit.is-on {
+  color: var(--ink);
+  border-color: var(--ink);
+}
+
+/* ── Floating selection bar · 多选浮动条 ─────────────────── */
+
+/* Docked to `.content`, not to the view: the view is a masked scroller, and a mask reaches every
+ * descendant, so a bar inside it would fade out with the last row.
+ * 停靠的是 `.content`，不是视图：视图是带遮罩的滚动容器，而遮罩作用于所有后代——放在里面的条会跟着
+ * 最后一行一起淡掉。 */
+.mediabar {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 14px;
+  border-radius: var(--r-full);
+  border: 1px solid var(--line);
+  background: var(--bg-panel);
+  box-shadow: var(--matte-shadow);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  opacity: 0;
+  transform: translate(-50%, 10px);
+  pointer-events: none;
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+
+/* Only on the page that owns it. `switchView` writes `body[data-view]`, so leaving the page fades the
+ * bar out even though the edit state itself survives.
+ * 只在拥有它的那一页出现。`switchView` 会写 `body[data-view]`，所以离开那一页时这条会淡出，哪怕编辑
+ * 状态本身还留着。 */
+body[data-view="replays"] .mediabar.is-on {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  pointer-events: auto;
+}
+
+.mediabar__count {
+  margin-right: 2px;
+  font: 500 11.5px/1.4 var(--font-sans);
+  letter-spacing: 0.02em;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+
+/* ══════════════════════════════════════════════════════════════════════════════
+ * Matte layer · 哑光层：微按钮、徽标、依赖芯、模组设置双栏
+ *
+ * The glass section above made every card a pane. On the two pages that are actually full of
+ * controls - a plugin tile and a replay tile - that still left a row of pill-shaped, glass-bottomed
+ * buttons inside every card, which is the "label box glued onto a sheet" look. This section takes
+ * that apart:
+ *
+ *   · action buttons lose the pill (999px -> 7px), lose the backdrop filter and the drop shadow,
+ *     and sit on `--bg-subtle-fill` - one small step inside the panel, not a surface of their own;
+ *   · badges stop being uppercase monospace pills and become quiet labels;
+ *   · the plugin settings page gets two columns so it stops being a stack of orphaned blocks.
+ *
+ * Rule of thumb for anything added here: a control inside a card may not have its own drop shadow.
+ * The card floats; the things on it do not.
+ *
+ * 上面那一段玻璃让每张卡都成了一扇窗。但真正塞满控件的两个页面——插件格子和回放格子——里面
+ * 还排着一行行胶囊形、带玻璃底的按钮，那就是"贴在薄片上的一排标签盒"的观感。这一段把它拆掉：
+ *
+ *   · 动作按钮去掉胶囊（999px → 7px）、去掉背景模糊和投影，落在 `--bg-subtle-fill` 上——
+ *     那是面板**里面**的一小档，不是另一块面；
+ *   · 徽标不再是等宽大写胶囊，收成安静的标签；
+ *   · 模组设置页改成两栏，不再是一堆散落的块。
+ *
+ * 往这里加东西时的准绳：卡片里的控件不许有自己的投影。浮起来的是卡片，不是卡上的东西。
+ * ══════════════════════════════════════════════════════════════════════════════ */
+
+/* ── 1. Micro buttons · 微按钮 ─────────────────────────────── */
+
+/*
+ * One rule, two names: `.ghost--tiny` is what the existing markup already uses (back / open folder /
+ * remove / every replay tile action), `.matte-action-btn` is the name for anything new. Keeping both
+ * means the JS did not have to be rewritten to gain a look.
+ *
+ * 一条规则两个名字：`.ghost--tiny` 是现有标记已经在用的（返回 / 打开目录 / 删除 / 回放格子上的每个
+ * 动作），`.matte-action-btn` 是给以后新写的用的。两个都留着，就不用为了换个外观去重写 JS。
+ */
+.ghost--tiny,
+.matte-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 7px;
+  font: 500 11.5px/1.4 var(--font-sans);
+  color: var(--ink-2);
+  background: var(--bg-subtle-fill);
+  border: 1px solid var(--border-hairline);
+  /* No backdrop-filter: there is nothing behind a 24px chip worth blurring, and a filter on each
+   * one forces a separate composited layer per button. */
+  /* 不要背景模糊：一个 24px 的小块背后没有任何值得模糊的东西，而每个按钮挂一层滤镜就等于多一个
+   * 独立合成层。 */
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease;
+}
+
+.ghost--tiny:not(:disabled):hover,
+.matte-action-btn:not(:disabled):hover {
+  color: var(--ink);
+  background: var(--bg-panel-hover);
+  border-color: var(--border-hover);
+}
+
+.ghost--tiny:not(:disabled):active,
+.matte-action-btn:not(:disabled):active {
+  transform: scale(0.97);
+}
+
+.ghost--tiny:disabled,
+.matte-action-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+/*
+ * Destructive actions keep black and white: the only signal is a border one step stronger than its
+ * neighbours, plus the label at full ink. A red button would be the one coloured pixel in the whole
+ * window, which is louder than "delete a plugin" deserves.
+ *
+ * 危险动作仍然只用黑白：唯一的信号是比旁边强一档的边框，加上满墨色的文字。一个红按钮会是整个窗口
+ * 里唯一的彩色像素——那比"删掉一个插件"该有的音量响太多。
+ */
+.ghost--tiny.ghost--danger,
+.matte-action-danger {
+  color: var(--ink);
+  border-color: var(--danger-border);
+}
+
+.ghost--tiny.ghost--danger:not(:disabled):hover,
+.matte-action-danger:not(:disabled):hover {
+  color: var(--ink);
+  background: var(--bg-panel-hover);
+  border-color: var(--ink-2);
+}
+
+/* The inverted action: one per view at most. Used where a tile has exactly one thing you would
+ * actually click. */
+/* 反转动作：一屏最多一个。用在"这张格子上只有一个真的会去点"的地方。 */
+.matte-invert-btn {
+  color: var(--invert-fg);
+  background: var(--invert-bg);
+  border: 1px solid transparent;
+  border-radius: 7px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 150ms ease, transform 150ms ease;
+}
+
+.matte-invert-btn:hover {
+  opacity: 0.92;
+}
+
+.matte-invert-btn:active {
+  transform: scale(0.98);
+}
+
+/* ── 2. Badges · 徽标 ─────────────────────────────────────── */
+
+/*
+ * These were 999px pills in uppercase monospace - the single loudest piece of furniture on a tile,
+ * for information that is read once. A 6px label in the body face says the same thing at a quarter
+ * of the volume.
+ *
+ * 原来是 999px 胶囊 + 等宽大写——是格子上最吵的一件家具，而它承载的信息只读一次。换成正文字体的
+ * 6px 标签，说同一件事，音量只有四分之一。
+ */
+.pbadge {
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-subtle-fill);
+  font: 500 10.5px/1.5 var(--font-sans);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink-2);
+}
+
+.pbadge--bad {
+  border-color: var(--danger-border);
+  color: var(--ink);
+}
+
+.pbadge--java {
+  border-color: var(--border-hairline);
+  color: var(--ink-3);
+}
+
+/* ── 3. Dependency chips · 依赖芯 ─────────────────────────── */
+
+.deprow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-small);
+}
+
+.deprow__label {
+  flex: none;
+  min-width: 0;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+
+.deprow__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.depitem,
+.settings-dep-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-subtle-fill);
+  color: var(--ink);
+  font-size: 11.5px;
+}
+
+.depitem__name {
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.depitem__state {
+  color: var(--ink-3);
+  font-size: 10.5px;
+}
+
+/* Missing or switched off: dashed instead of solid. The line style carries the meaning, so the
+ * colour does not have to. */
+/* 缺失或被关掉：实线换虚线。含义由线型承担，颜色就不必参与。 */
+.depitem.is-missing,
+.depitem.is-off {
+  border-style: dashed;
+  border-color: var(--border-hover);
+}
+
+/* ── 4. Plugin settings page: stacked, full width · 模组设置页：通栏堆叠 ──── */
+
+/*
+ * One column, both cards full width: what this plugin *is* first, what you can *change* beneath it.
+ *
+ * It was two columns for one build. The problem with that: the left column held a single paragraph
+ * and a couple of chips, so at 1080px it was a full-height card with three lines of text at the top
+ * and 400px of nothing under them - the exact "unfinished" look the columns were supposed to fix,
+ * just moved sideways. Stacked, the description gets the whole line, the config card gets the whole
+ * line, and the page reads top to bottom the way the content actually is: this is the plugin, these
+ * are its settings.
+ *
+ * 单列，两张卡都通栏：先说这个插件是什么，下面再说能改什么。
+ *
+ * 上一版是两栏。问题在于左栏只有一段话加两个芯，1080px 下就变成"一张撑满高度的卡，上面三行字、
+ * 下面 400px 什么都没有"——正是两栏本来要修掉的"没做完"的感觉，只是换了个方向。堆起来之后，
+ * 描述占满一整行、配置卡占满一整行，页面从上往下读的顺序就和内容本身的顺序一致了：
+ * 这是插件，这是它的设置。
+ */
+.plugin-settings-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.settings-section-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 18px 20px;
+  border-radius: 12px;
+  background: var(--bg-panel);
+  backdrop-filter: var(--matte-blur);
+  -webkit-backdrop-filter: var(--matte-blur);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--inner-rim), var(--matte-shadow);
+}
+
+.settings-section-title {
+  margin: 0 0 12px;
+  font: 600 11px/1.4 var(--font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+/*
+ * No line-length cap any more. At 68ch the paragraph stopped a third of the way across a full-width
+ * card and left a rectangle of nothing beside it - which on a stacked layout is the same emptiness
+ * the two-column version had, just inside the card instead of next to it. The card is full width, so
+ * the sentence is too.
+ *
+ * 不再限制行长。68ch 时这段在通栏卡片里走到三分之一就断，旁边留一个空矩形——在堆叠布局里，那就是
+ * 两栏版的空，只是从"卡旁边"挪到了"卡里面"。卡是通栏的，这句话也是。
+ */
+.settings-description {
+  margin: 0;
+  max-width: none;
+  overflow-wrap: anywhere;
+  font: 400 13px/1.65 var(--font-sans);
+  color: var(--ink);
+}
+
+/* The same sentence, when there is nothing to say: still one line of body text, just dimmer, so the
+ * card keeps its height instead of collapsing into a title with a void under it. */
+/* 同一句话，只是没内容可说时用：仍是一行正文，只是更淡，好让卡片保持高度，而不是塌成"一个标题
+ * 下面一片空白"。 */
+.settings-description--muted {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+
+.settings-dep-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.settings-subhead {
+  margin: 0 0 2px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+
+/* Nothing declared: a boxed statement rather than one grey sentence floating in a panel. The dashes
+ * say "this space is intentionally empty", which a paragraph cannot. */
+/* 什么都没声明时：一个框起来的说明，而不是一句飘在面板里的灰字。虚线说的是"这块空白是有意的"，
+ * 一句话做不到这件事。 */
+.settings-empty-box {
+  /*
+   * It gets a floor height and centres its two lines, rather than hugging them. A 40px box under a
+   * 17px title reads as "this card failed to load"; the same box given a couple of hundred pixels of
+   * room reads as "this card is deliberately empty". Full width now that the layout is stacked, so
+   * the floor is what stops it collapsing into a dashed strip.
+   *
+   * 它有一个最小高度、内容居中，而不是贴着两行字。17px 标题下面挂个 40px 的框，读起来是"这张卡没
+   * 加载出来"；同一个框给足两百多像素，读起来才是"这张卡是空的，有意为之"。布局改成堆叠后它是通栏的，
+   * 所以那个下限就是防止它塌成一条虚线带的东西。
+   */
+  flex: 1 1 auto;
+  display: grid;
+  place-content: center;
+  min-height: 180px;
+  padding: 24px 18px;
+  border-radius: 10px;
+  border: 1px dashed var(--border-hover);
+  background: var(--bg-subtle-fill);
+  text-align: center;
+}
+
+.settings-empty-title {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.settings-empty-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ink-3);
+}
+
+/* The config rows inside the settings card: they lose the panel padding they used to carry, because
+ * the card now provides it. */
+/* 设置卡里的配置行：去掉它们原先自带的面板内边距，因为现在由卡片提供。 */
+.settings-section-card .pdetail__config {
+  flex: 1 1 auto;
+  gap: 2px;
+}
+
+/* ── 5. Replay tile: the one action worth filling · 回放格子：唯一值得填色的动作 ── */
+
+/*
+ * A replay tile has up to six actions and exactly one of them is "do the thing". Filling that one
+ * with the invert colour and leaving the rest on `--bg-subtle-fill` is what "reduce the noise,
+ * highlight the core" looks like in practice - the eye lands on one rectangle per tile instead of
+ * reading six pills.
+ *
+ * 一张回放格子最多有六个动作，其中恰好一个是"就干这个"。把它填成反转色、其余留在
+ * `--bg-subtle-fill` 上，就是"减少噪音、突出核心"的实际样子——眼睛每张格子只落在一个矩形上，
+ * 而不是把六个胶囊读一遍。
+ */
+.media__primary:not(:disabled) {
+  background: var(--invert-bg);
+  color: var(--invert-fg);
+  border-color: transparent;
+  font-weight: 600;
+}
+
+.media__primary:not(:disabled):hover {
+  background: var(--invert-bg);
+  color: var(--invert-fg);
+  border-color: transparent;
+  opacity: 0.92;
 }

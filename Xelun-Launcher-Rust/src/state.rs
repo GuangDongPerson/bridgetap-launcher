@@ -33,6 +33,13 @@ pub struct App {
     pub theme: String,
     pub language: String,
     pub mod_path: Option<PathBuf>,
+    /// Which `presence.*` line the Discord card is currently showing. Kept so a language change can
+    /// re-render the same line in the new language instead of waiting for the next phase event —
+    /// without it the card sits in the old language until the next injection, which reads as "the
+    /// setting did not work".
+    /// 状态卡当前显示的是哪一条 `presence.*`。留着它，换语言时就能把同一行用新语言重画，而不必等下一次
+    /// 阶段事件——否则卡片会停在旧语言直到下次注入，看起来就像"设置没生效"。
+    pub presence_key: String,
     /// What the pre-rename data migration carried over, if anything. Reported once the log is up.
     /// 更名前的数据迁移搬过来了什么；有内容时在日志就绪后报一次。
     pub migrated: Option<String>,
@@ -43,8 +50,8 @@ pub type Shared = std::sync::Arc<std::sync::Mutex<App>>;
 /// Take over the data a pre-rename build left behind.
 ///
 /// <p>The product name changed; the folders on disk did not move themselves. Settings are the easy
-/// half — `%APPDATA%\<name>` holds a settings file, a theme file and a log, nothing has it open, so
-/// the whole folder can be renamed in one step.
+/// half — `%APPDATA%\<name>` holds a settings file and a theme file, nothing has it open, so the
+/// whole folder can be renamed in one step.
 ///
 /// <p>`%LOCALAPPDATA%\<name>` cannot. It contains `app\<version>\<exe>`, and that executable is the
 /// one running this code: Windows will not rename a directory holding an open image. So only the
@@ -57,7 +64,7 @@ pub type Shared = std::sync::Arc<std::sync::Mutex<App>>;
 /// 接手改名前的构建留下的数据。
 ///
 /// <p>产品名换了，磁盘上的文件夹不会自己跟着搬。设置是容易的一半——`%APPDATA%\<名字>` 里只有一个设置
-/// 文件、一个主题文件和一个日志，没有谁开着它们，所以整个文件夹可以一步改名。
+/// 文件和一个主题文件，没有谁开着它们，所以整个文件夹可以一步改名。
 ///
 /// <p>`%LOCALAPPDATA%\<名字>` 不行。它里面有 `app\<版本>\<exe>`，而那个可执行文件正是运行这段代码的
 /// 东西：Windows 不会改名一个装着已打开映像的目录。所以只搬值得留的部分——已安装的插件，那是用户唯一
@@ -158,8 +165,17 @@ impl App {
             theme: "auto".into(),
             language: "auto".into(),
             mod_path: None,
+            presence_key: "idle".into(),
             migrated,
         };
+        // The logs folder has to exist before the first line is written to it: `init_log` runs a few
+        // statements later and appends, which does not create parents.
+        // 日志目录必须在第一行写进去之前就存在：`init_log` 在后面几条语句里就追加写入，而追加不会
+        // 创建父目录。
+        let logs = app.logs_dir();
+        let _ = fs::create_dir_all(&logs);
+        adopt_launcher_log(&app.user_data, &logs);
+        adopt_runtime_logs(&app.user_data, &app.local, &logs);
         app.settings = read_app_settings(&app.user_data);
         app.theme = read_theme(&app.user_data);
         app.language = app.settings["appLanguage"].as_str().unwrap_or("auto").to_string();
@@ -210,8 +226,102 @@ impl App {
             })
     }
 
-    pub fn log_dir(&self) -> PathBuf {
-        self.local.clone()
+    /// `%LOCALAPPDATA%\Xelun\logs` — shared runtime logs that do not belong to one plugin.
+    ///
+    /// <p>A directory of its own, rather than scattered between `%APPDATA%`, `%TEMP%` and the local
+    /// folder: those three had no reason to be told apart, and a user who needs to send logs should
+    /// not have to hunt for them.
+    ///
+    /// <p>`agent.log` stays where it is on purpose. The agent writes it, the game-side plugin appends
+    /// to it, and three separate features read it back — the log viewer, the rotation in `logtail`,
+    /// and the mod-path learning that re-reads it whenever its size or mtime changes. Moving it would
+    /// move a file this program does not own and break all three at once. Plugin-owned diagnostic
+    /// logs stay beside that plugin under `plugin\<id>\logs`.
+    ///
+    /// `%LOCALAPPDATA%\Xelun\logs`——不属于某个插件、由各运行时组件共享的日志目录。
+    ///
+    /// <p>给它一个自己的目录，而不是散落在 `%APPDATA%`、`%TEMP%` 和 local 三处：那三处本来也没有
+    /// 区分的理由，而需要发日志的用户不该去到处找。
+    ///
+    /// <p>`agent.log` 有意留在原处。它由 agent 写、游戏侧插件往里追加，而三处功能都要读回它——日志
+    /// 查看器、`logtail` 里的轮转、以及尺寸/修改时间一变就重读的 mod 路径学习。动它等于动一个本程序
+    /// 并不拥有的文件，并且一次弄坏三处功能。插件自己的诊断日志则留在 `plugin\<id>\logs`。
+    pub fn logs_dir(&self) -> PathBuf {
+        self.local.join("logs")
+    }
+}
+
+/// Move a pre-`logs/` launcher log into the new folder, once.
+///
+/// <p>Upgraded machines still have `%APPDATA%\Xelun\launcher.log`. Leaving it there would silently
+/// drop the history out of an exported log zip, and would leave a stale file that looks like the
+/// live one. Only moved when the new file does not exist yet, so a restart never overwrites what the
+/// current session has written.
+///
+/// 把引入 `logs/` 之前的启动器日志搬进新目录，只搬一次。
+///
+/// <p>升级上来的机器上还留着 `%APPDATA%\Xelun\launcher.log`。留在那里等于把这段历史从导出的日志
+/// 包里悄悄丢掉，还留下一个看起来像当前日志的旧文件。只在新文件还不存在时才搬，所以重启不会覆盖
+/// 本次会话已经写下的内容。
+fn adopt_launcher_log(user_data: &Path, logs: &Path) {
+    for name in ["launcher.log", "launcher.old.log"] {
+        adopt_log_file(&user_data.join(name), &logs.join(name));
+    }
+}
+
+/// Move every pre-unification runtime log once. Shared components go to `logs/`; the HUD belongs to
+/// the built-in BridgeTap plugin and goes to that plugin's own `logs/`. Destination files are never
+/// overwritten, so a restart cannot replace the current session's log with stale history.
+///
+/// 把统一目录之前散落的运行日志各搬一次：共享组件进 `logs/`，HUD 日志属于内置 BridgeTap 插件，进它
+/// 自己的 `logs/`。目标文件存在时绝不覆盖，重启不会拿旧历史覆盖本次会话的日志。
+fn adopt_runtime_logs(user_data: &Path, local: &Path, logs: &Path) {
+    for name in [
+        "hook.log",
+        "inject-native.log",
+        "injector.log",
+        "inject.log",
+        "bridgetap.log",
+    ] {
+        adopt_log_file(&local.join(name), &logs.join(name));
+    }
+
+    let plugin_logs = local.join("plugin").join("bridgetap").join("logs");
+    for name in ["hud.log", "hud-phase.log"] {
+        adopt_log_file(&local.join(name), &plugin_logs.join(name));
+    }
+
+    // Older builds kept a mirror beside the vanilla client's own logs. Only that known location can
+    // be adopted safely; every future mirror write goes straight to the shared logs directory.
+    if let Some(app_data) = user_data.parent() {
+        adopt_log_file(
+            &app_data.join(".minecraft").join("logs").join("bridgetap.log"),
+            &logs.join("bridgetap.log"),
+        );
+    }
+    adopt_log_file(
+        &std::env::temp_dir().join("xelun-msg.log"),
+        &logs.join("xelun-msg.log"),
+    );
+}
+
+fn adopt_log_file(old: &Path, new: &Path) {
+    if !old.is_file() || new.exists() {
+        return;
+    }
+    if let Some(parent) = new.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    if fs::rename(old, new).is_ok() {
+        return;
+    }
+    // Different volume, or a writer that allows reading but not renaming: copy and drop the
+    // original. If even the copy fails, leave it where it is — a log in the wrong folder is better
+    // than no log.
+    // 跨盘，或写入方允许读取却拒绝改名：复制后删原件。连复制都失败就留在原地——日志放错地方也
+    // 好过没有日志。
+    if fs::copy(old, new).is_ok() {
+        let _ = fs::remove_file(old);
     }
 }
 
@@ -220,6 +330,14 @@ impl App {
 pub fn default_app_settings() -> Value {
     json!({
         "logLines": 800,
+        // Whether the log segment exists on the bar above. It reads like a BridgeTap setting and used to
+        // live in that plugin's properties file, which was the mistake: nothing in BridgeTap consumes
+        // it — the bar belongs to this window, and this window is the only reader. So it is stored
+        // here, where the rest of this window's choices are, and it survives the plugin being removed.
+        // 界面上方那一栏里有没有日志分段。它读起来像 BridgeTap 的设置，原先也真放在那个插件的
+        // properties 文件里，那是错的：BridgeTap 里没有任何代码消费它——那一栏属于这个窗口，读它的也只有
+        // 这个窗口。所以它存在这里，和这个窗口的其它选择放一起，插件卸掉它也在。
+        "showLogTab": false,
         "autoInject": false,
         "autoInjectDelaySec": 20,
         "launchOnStartup": false,
@@ -227,19 +345,25 @@ pub fn default_app_settings() -> Value {
         "autoUpdateCheck": true,
         "useMirrorCheck": false,
         "discordPresence": true,
+        // MCP server transport. Disabled until the user explicitly turns it on; the listener and
+        // tools are local-process automation, so silently enabling them on upgrade would be unsafe.
+        // MCP 服务传输配置。默认关闭；监听器和工具属于本机自动化接口，升级时静默开启不安全。
+        "mcpEnabled": false,
+        "mcpAddress": "127.0.0.1",
+        "mcpPort": 39273,
         // What the close button does: `tray` hides the window and keeps the process alive, `quit`
-        // ends it. Default is the behaviour that existed before it was a setting — hiding to the
-        // tray whenever one exists — so upgrading does not change what closing the window does.
-        // 关闭按钮做什么：`tray` 藏起窗口、进程继续；`quit` 结束进程。默认值就是它变成设置之前的行为
-        // ——只要托盘在就藏到托盘——所以升级不会改变"关窗口"的结果。
-        "closeAction": "tray",
+        // ends it. Quitting is the default because closing the main window should behave like
+        // closing the application unless the user explicitly chooses the tray alternative.
+        // 关闭按钮做什么：`tray` 藏起窗口、进程继续；`quit` 结束进程。默认直接退出，
+        // 只有用户明确选择时才改为最小化到托盘。
+        "closeAction": DEFAULT_CLOSE_ACTION,
         // Written by the first-run tour when it ends (including "skip"). Absent from an existing
         // file means the user has been running the launcher since before the tour existed — see
         // `read_app_settings`.
         // 首次引导结束时写入（"跳过"也算）。已有文件里没有这一项，说明用户在这个引导存在之前就
         // 已经在用启动器了——见 `read_app_settings`。
         "onboardingDone": false,
-        "schema": 3
+        "schema": 4
     })
 }
 
@@ -287,13 +411,27 @@ pub fn write_app_settings(app: &mut App, patch: &Value) -> Value {
     let log_lines = next["logLines"].as_f64().unwrap_or(800.0).round().clamp(100.0, 5000.0);
     next["logLines"] = json!(log_lines as i64);
 
-    for key in ["autoInject", "autoUpdateCheck", "useMirrorCheck", "launchOnStartup", "discordPresence"] {
+    for key in ["autoInject", "autoUpdateCheck", "useMirrorCheck", "launchOnStartup", "discordPresence", "showLogTab", "mcpEnabled"] {
         let on = next[key].as_bool().unwrap_or(false) || next[key].as_str() == Some("true");
         let fallback = default_app_settings()[key].as_bool().unwrap_or(false);
         next[key] = json!(if next[key].is_null() { fallback } else { on });
     }
     let delay = next["autoInjectDelaySec"].as_f64().unwrap_or(20.0).round().clamp(1.0, 120.0);
     next["autoInjectDelaySec"] = json!(delay as i64);
+
+    let address = next["mcpAddress"]
+        .as_str()
+        .unwrap_or("127.0.0.1")
+        .trim()
+        .trim_matches(['[', ']']);
+    let address_ok = !address.is_empty()
+        && address.len() <= 253
+        && !address
+            .chars()
+            .any(|c| c.is_whitespace() || c == '/' || c == '\\');
+    next["mcpAddress"] = json!(if address_ok { address } else { "127.0.0.1" });
+    let mcp_port = next["mcpPort"].as_f64().unwrap_or(39273.0).round().clamp(1.0, 65535.0);
+    next["mcpPort"] = json!(mcp_port as u16);
 
     let known = i18n_codes();
     let language = next["appLanguage"].as_str().unwrap_or("auto").to_string();
@@ -305,11 +443,8 @@ pub fn write_app_settings(app: &mut App, patch: &Value) -> Value {
     // three possible outcomes.
     // 只有两个合法值，别的都不算。直接写进文件里的错字否则会以第三种情况抵达关闭处理，而"关闭做了
     // 谁也没写过的事"是三种结果里最糟的。
-    let close_action = next["closeAction"].as_str().unwrap_or("tray");
-    if close_action != "quit" {
-        next["closeAction"] = json!("tray");
-    }
-    next["schema"] = json!(3);
+    next["closeAction"] = json!(normalise_close_action(next["closeAction"].as_str()));
+    next["schema"] = json!(4);
 
     app.settings = next.clone();
     app.language = next["appLanguage"].as_str().unwrap_or("auto").to_string();
@@ -318,6 +453,16 @@ pub fn write_app_settings(app: &mut App, patch: &Value) -> Value {
         let _ = fs::write(app.settings_file(), text);
     }
     next
+}
+
+const DEFAULT_CLOSE_ACTION: &str = "quit";
+
+fn normalise_close_action(raw: Option<&str>) -> &'static str {
+    if raw == Some("tray") {
+        "tray"
+    } else {
+        DEFAULT_CLOSE_ACTION
+    }
 }
 
 fn read_theme(user_data: &Path) -> String {
@@ -576,7 +721,12 @@ pub fn read_mod(app: &App) -> Value {
     };
     for field in &fields {
         let key = field["key"].as_str().unwrap_or("");
-        if key.is_empty() || key == "hudJoystick" {
+        // Action rows have no value to read: `hudJoystick` opens a panel, `modPath` shows where the
+        // file is. Reading them would put two keys in the mapping that no file ever contains, and
+        // every later write would then carry them along.
+        // 动作行没有值可读：`hudJoystick` 打开一个面板，`modPath` 显示文件在哪。读它们等于往映射里塞
+        // 两个任何文件都没有的键，之后每次写入都会把它们一起带上。
+        if key.is_empty() || key == "hudJoystick" || key == "modPath" {
             continue;
         }
         let value = map
@@ -617,7 +767,7 @@ pub(crate) fn coerce(field: &Value, raw: &Value) -> Result<String, String> {
     match field["type"].as_str().unwrap_or("") {
         "text" => {
             let text = raw.as_str().unwrap_or("").replace(['[', ']', '\r', '\n'], " ");
-            let max = field["maxLength"].as_u64().unwrap_or(24) as usize;
+            let max = field["maxLength"].as_u64().unwrap_or(64).clamp(1, 200) as usize;
             Ok(text.trim().chars().take(max).collect())
         }
         "switch" => Ok(if raw.as_bool() == Some(true) || raw.as_str() == Some("true") {
@@ -647,14 +797,18 @@ pub(crate) fn coerce(field: &Value, raw: &Value) -> Result<String, String> {
                 .as_f64()
                 .or_else(|| raw.as_str().and_then(|text| text.trim().parse::<f64>().ok()))
                 .ok_or_else(|| format!("{}: number required", label))?;
-            let min = field["min"].as_f64().unwrap_or(f64::NEG_INFINITY);
-            let max = field["max"].as_f64().unwrap_or(f64::INFINITY);
+            let mut min = field["min"].as_f64().unwrap_or(f64::NEG_INFINITY);
+            let mut max = field["max"].as_f64().unwrap_or(f64::INFINITY);
+            if max < min {
+                std::mem::swap(&mut min, &mut max);
+            }
             let clamped = number.min(max).max(min);
             let step = field["step"].as_f64().unwrap_or(1.0);
-            let rounded = if step < 1.0 {
-                (clamped / step).round() * step
+            let rounded = if step > 0.0 && step.is_finite() {
+                let anchor = if min.is_finite() { min } else { 0.0 };
+                anchor + ((clamped - anchor) / step).round() * step
             } else {
-                clamped.round()
+                clamped
             };
             Ok(format!("{}", (rounded * 1000.0).round() / 1000.0))
         }
@@ -823,7 +977,7 @@ fn read_i18n(relative: &str) -> Option<Vec<u8>> {
 
 pub fn i18n_index() -> Value {
     let raw = read_i18n("index.json").unwrap_or_default();
-    serde_json::from_slice(&raw).unwrap_or_else(|_| json!({ "default": "en", "locales": [] }))
+    serde_json::from_slice(&raw).unwrap_or_else(|_| json!({ "default": "zh-CN", "locales": [] }))
 }
 
 pub fn i18n_codes() -> Vec<String> {
@@ -843,7 +997,7 @@ pub fn i18n_codes() -> Vec<String> {
 /// 合并后的字典：请求的语言包叠在默认包之上，缺键时回退，而不是把键名画出来。
 pub fn i18n_pack(code: &str) -> Value {
     let index = i18n_index();
-    let fallback = index["default"].as_str().unwrap_or("en").to_string();
+    let fallback = index["default"].as_str().unwrap_or("zh-CN").to_string();
     let file_of = |code: &str| -> String {
         index["locales"]
             .as_array()
@@ -864,4 +1018,22 @@ pub fn i18n_pack(code: &str) -> Value {
         }
     }
     Value::Object(merged)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{default_app_settings, normalise_close_action};
+    use serde_json::json;
+
+    #[test]
+    fn closing_quits_by_default() {
+        assert_eq!(default_app_settings()["closeAction"], json!("quit"));
+        assert_eq!(normalise_close_action(None), "quit");
+        assert_eq!(normalise_close_action(Some("invalid")), "quit");
+    }
+
+    #[test]
+    fn explicit_tray_choice_is_preserved() {
+        assert_eq!(normalise_close_action(Some("tray")), "tray");
+    }
 }

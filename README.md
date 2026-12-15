@@ -8,7 +8,7 @@
 English · [简体中文](READMEzhcn.md) · [繁體中文](READMEzhtw.md)
 </div>
 
-An Application for plugin loading to **Minecraft 1.8.9** (*Badlion Optifine & Lunar Optifine*)
+An Application for custom plugins loading to **Minecraft 1.8.9** (*Badlion Optifine & Lunar Optifine*)
 
 Application screenshots :
 
@@ -29,20 +29,60 @@ Application screenshots :
 - If you wish to use ai to develop plugins that can be loaded by the launcher , you can refer to this. [How to design plugins with ai(Click to navigate)](https://github.com/GuangDongPerson/btl-plugins_store/blob/main/How%20to%20design%20plugins%20with%20ai%20agent%20(%E5%A6%82%E4%BD%95%E4%BD%BF%E7%94%A8ai%E5%B7%A5%E5%85%B7%E8%BF%9B%E8%A1%8C%E6%8F%92%E4%BB%B6%E5%BC%80%E5%8F%91).md)
 - These specifications may be updated at any time; please refer to the latest version.
 
+## Repository layout
+
+| Path | What it is |
+| --- | --- |
+| `Xelun-Launcher-Rust/` | Launcher, native Rust (WebView2): device list, settings, updater, log export, tray |
+| `Xelun-Launcher-Rust/vendor/launcher/` | Compiled built-in plugin jars, BridgeTap HUD library and injector |
+| `licenses/` | Full license texts for the bundled third-party components |
+| `CHANGELOG.md` | Release notes, newest first |
+| `pack-source.py` | Builds a clean source archive used for releases |
+
+The launcher build is self-contained: the compiled plugins and injector under `vendor/launcher/`
+are its own checked-in inputs, so `cargo build --release` plus `scripts/make-portable.py` produce a
+complete portable package. The three built-in plugin source repositories are separate and are not
+included in this launcher source package. On first launch the jars under `vendor/launcher/` are copied into
+`%LOCALAPPDATA%\Xelun\plugin\`, where the injector reads them; from then on they are ordinary
+plugins and can be disabled, configured or replaced. The launcher used to be Electron; it is now a
+native Rust executable (see `Xelun-Launcher-Rust/docs/RUST-REWRITE.md`) and has no Node or
+Chromium dependency at all.
+
 ## Requirements
 
 - Windows 10 / 11, x64
+- Rust (stable) and a linker: MSVC if you have Visual Studio, otherwise llvm-mingw with the
+  `x86_64-pc-windows-gnu` target (`.cargo/config.toml` pins the latter)
+- Python 3 for portable/source packaging
+
+## Build
+
+### Launcher and portable package
+
+```bash
+cd Xelun-Launcher-Rust
+cargo build --release                    # -> target/release/xelun-launcher.exe
+python scripts/make-portable.py          # -> dist/Xelun-Launcher-<version>.exe (+ .sha256)
+```
+
+Packaging produces one portable executable, not an installer: the exe embeds the launcher payload
+and reads `vendor/launcher/` as its plugin/injector inputs. There is no Node, no Electron and no
+`npm install` anywhere in the build.
+
+`vendor/launcher/` is checked in, so a build needs nothing but this repository. Those files are
+binaries by design — they are the shipped plugin runtime, not launcher build output. Plugin source
+code is maintained in separate repositories.
 
 ## Installation
 
-1. Open [release 2.0.5](https://github.com/GuangDongPerson/bridgetap-launcher/releases/tag/v2.0.5).
+1. Open [release 2.1.0](https://github.com/GuangDongPerson/bridgetap-launcher/releases/latest).
 2. Launch *Badlion/Lunar Client* with **Java 8** or later.
 3. Wait for the launcher to detect the game process.
 4. Click the "launch" button or Wait for the launcher to launch automatically (if "Auto-launch" is enabled in settings)
 5. Do /plg (need the chat-command plugin loaded) in game process to make sure the plugins loading takes effect.
 6. Enjoy. **:D**
 
-## Features
+## Features (The 3rd-party plugin BridgeTap & replay & island overlay)
 - **Bridge HUD**: jump coordinates, deltas, ticks, turns, finish coordinates, and a Gain / No Gain indicator.
 - **Customizable display**: position, scale, background, shadow, individual element colors, chat output, and a `LAST_TURN` mode showing only the latest jump and turn coordinates.
 - **Opening detection**: 3-tick 1.0 Flat，4-tick 1.05 Flat, 5-tick 1.1 Flat , 6-tick 1.15 Flat , 5b Late & 6b Late ,hold speed&tap speed
@@ -50,26 +90,6 @@ Application screenshots :
 - **Replays** (built-in plugin `bridgetap-replays`): every bridge run is recorded automatically (`/btr rec` for a manual recording) as a `.btreplay` file, compatible with the BridgeTap mod and its [web player](https://bridgetap.vercel.app/replay). Play one back in game with a ghost player, a free / first-person / third-person camera, seeking and speed control (`/btr`, or the arrow keys, Right Shift and End while it plays).
 - **Custom islands**: place any `.btisland` (the seven BridgeTap default islands are included) under your feet with `/island place`, rotate or clear it, and save the blocks around you as a new island with `/island save <name>`. Islands and replay blocks are client-side only.
 - **Replays and Islands tabs** in the launcher: list, search, rename, keep, import and delete files, open the web player, and play a replay or place an island in the running game with one click.
-
-See [plugins/bridgetap-replays/README.md](plugins/bridgetap-replays/README.md) for the commands and file layout.
-
-## Build
-
-```bash
-cd Xelun-Launcher-Rust
-cargo build --release                    # -> target/release/Xelun-launcher.exe
-python scripts/make-portable.py          # -> dist/Xelun-Launcher-<version>.exe (+ .sha256)
-```
-
-Packaging is a folder copy, not an installer: the exe, `WebView2Loader.dll` and `vendor/launcher/`
-travel together and `dist/` holds the finished folder plus a zip. There is no Node, no Electron and no
-`npm install` anywhere in the build any more.
-
-The replays plugin is built from `plugins/bridgetap-replays` with `python plugins/bridgetap-replays/build.py`
-(needs a JDK 9+ for `javac --release 8`); it writes the jar into `vendor/launcher/`.
-
-`vendor/launcher/` is checked in, so a build needs nothing but this repository. Those files are
-binaries by design — they are the shipped payload, not build output.
 
 ## Fonts: why they are not distributed with the repository
 

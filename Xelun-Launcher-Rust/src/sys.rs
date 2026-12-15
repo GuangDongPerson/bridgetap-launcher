@@ -662,15 +662,53 @@ pub fn autostart_present() -> bool {
 
 /* ── Diagnostic log ──────────────────────────────────────── */
 
-pub fn init_log(user_data: &Path) {
-    let _ = std::fs::create_dir_all(user_data);
-    let file = user_data.join("launcher.log");
+/// Point the diagnostic log at `logs` — `%LOCALAPPDATA%\Xelun\logs`, created if missing.
+///
+/// <p>It took the *settings* folder before, which is why the launcher's own log lived next to
+/// `settings.json` while everything else this program writes sat in the local folder or in `%TEMP%`.
+///
+/// 把诊断日志指向 `logs`——`%LOCALAPPDATA%\Xelun\logs`，不存在就建。
+///
+/// <p>它原来接的是**设置**目录，于是启动器自己的日志跟 `settings.json` 摆在一起，而这个程序写的
+/// 其它东西分别在 local 目录和 `%TEMP%` 里。
+pub fn init_log(logs: &Path) {
+    let _ = std::fs::create_dir_all(logs);
+    let file = logs.join("launcher.log");
     if file.metadata().map(|m| m.len()).unwrap_or(0) > 1024 * 1024 {
-        let _ = std::fs::rename(&file, user_data.join("launcher.old.log"));
+        let _ = std::fs::rename(&file, logs.join("launcher.old.log"));
     }
     if let Ok(mut slot) = LOG_FILE.lock() {
         *slot = Some(file);
     }
+}
+
+/// Current UTC time in the one log format every runtime component shares.
+pub fn utc_now_iso() -> String {
+    let seconds = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|value| value.as_secs() as i64)
+        .unwrap_or(0);
+    let days = seconds.div_euclid(86_400);
+    let clock = seconds.rem_euclid(86_400);
+    let hour = clock / 3_600;
+    let minute = (clock % 3_600) / 60;
+    let second = clock % 60;
+
+    // Howard Hinnant's civil-from-days conversion, without adding a date dependency to the launcher.
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let day_of_era = z - era * 146_097;
+    let year_of_era =
+        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let mut year = year_of_era + era * 400;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_prime = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * month_prime + 2) / 5 + 1;
+    let month = month_prime + if month_prime < 10 { 3 } else { -9 };
+    if month <= 2 {
+        year += 1;
+    }
+    format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}Z")
 }
 
 pub fn log(line: &str) {
@@ -678,7 +716,7 @@ pub fn log(line: &str) {
         if let Some(file) = slot.as_ref() {
             use std::io::Write;
             if let Ok(mut handle) = std::fs::OpenOptions::new().create(true).append(true).open(file) {
-                let _ = writeln!(handle, "{}", line);
+                let _ = writeln!(handle, "{} [launcher] INFO {}", utc_now_iso(), line);
             }
         }
     }

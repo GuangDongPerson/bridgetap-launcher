@@ -101,6 +101,29 @@
   }
 }
 
+/*
+ * Idle "listening": 3.2 s, and the amplitude is deliberately small - 0.25 to 0.65 opacity and a 2 %
+ * scale, not the 0.5 to 0.9 of the scanning pulse below. A background state should be something you
+ * notice only when you look for it; the moment it competes with the launch button it has become a
+ * distraction. Scanning (below) is the louder one, which is the right way round: it is the state
+ * that is actually doing something.
+ *
+ * 空闲态"在听"：3.2s，幅度故意压得很小——透明度 0.25 到 0.65、缩放 2%，而不是下面那档扫描脉冲的
+ * 0.5 到 0.9。后台状态应该只在你想看的时候才被看见；一旦它开始跟启动按钮抢注意力，就已经是干扰。
+ * 扫描态（下面那条）更响，这个方向才是对的：真正在做事的状态才该显眼。
+ */
+@keyframes radar-breathe {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: scale(0.98);
+  }
+  50% {
+    opacity: 0.65;
+    transform: scale(1.02);
+  }
+}
+
 /* Concentric rings of the empty state, breathing slowly · 空状态的同心圆，缓慢呼吸 */
 @keyframes ring-pulse {
   0%,

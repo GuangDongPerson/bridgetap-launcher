@@ -25,7 +25,9 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--bg);
+  /* 原来是一块纯色 —— 玻璃叠在纯色上等于没做，而且和主界面那块斜向渐变对不上。
+   * 换成同一个 --shell-gradient，引导页和主页面才像同一块玻璃的两个面。 */
+  background: var(--shell-gradient);
   opacity: 0;
   transition: opacity 320ms var(--ease-out);
 }
@@ -61,9 +63,14 @@ body.is-onboarding .connect {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background:
-    radial-gradient(54% 42% at 50% 6%, var(--halo-a), transparent 72%),
-    radial-gradient(42% 34% at 50% 100%, var(--halo-b), transparent 76%);
+  /* The two washes went out with the home page's glows: every canvas is flat now, and this was the
+   * last decorative light source left in the window. The element stays in place so onboarding.js
+   * keeps finding it. (It had also been resolving to nothing since --halo-a / --halo-b were
+   * removed, so the rule was already painting no background at all.)
+   *
+   * 两团光晕随主页那层一起撤掉了：现在每块画布都是平的，而这是窗口里最后一处装饰性光源。元素本身
+   * 留着，onboarding.js 还要找它。（其实自从 --halo-a / --halo-b 被删掉，它就已经什么都没画了。） */
+  background: none;
 }
 
 .onboard.is-open {
@@ -487,14 +494,14 @@ body.is-revealed .connect {
   display: flex;
   gap: 2px;
   padding: 2px;
-  border-radius: 10px;
+  border-radius: var(--r-full);
   background: var(--surface-3);
 }
 
 .obseg__item {
-  padding: 7px 10px;
+  padding: 7px 12px;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--r-full);
   background: transparent;
   color: var(--ink-2);
   font: 600 11.5px/1 var(--font-sans);
@@ -515,43 +522,6 @@ body.is-revealed .connect {
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16);
 }
 
-/* Switch: 42×25, the size iOS uses. The knob is the inverse of the track, so it reads in both themes
- * without a second colour. */
-/* 开关：42×25，iOS 的尺寸。旋钮是轨道的反色，于是两种主题下都读得出来，不需要第二种颜色。 */
-.obswitch {
-  position: relative;
-  width: 42px;
-  height: 25px;
-  padding: 0;
-  border: none;
-  border-radius: var(--r-full);
-  background: var(--surface-3);
-  cursor: pointer;
-  transition: background 220ms var(--ease-out);
-}
-
-.obswitch::after {
-  content: "";
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 21px;
-  height: 21px;
-  border-radius: 50%;
-  background: var(--bg-2);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
-  transition: transform 240ms cubic-bezier(0.32, 0.72, 0, 1);
-}
-
-.obswitch.is-on {
-  background: var(--accent);
-}
-
-.obswitch.is-on::after {
-  transform: translateX(17px);
-  background: var(--on-accent);
-}
-
 /* Stepper: minus, value, plus — the same shape iOS puts next to a number. */
 /* 步进器：减、数值、加，iOS 把一个数字放在旁边时就是这形状。 */
 .obnum {
@@ -559,7 +529,7 @@ body.is-revealed .connect {
   align-items: center;
   gap: 1px;
   padding: 2px;
-  border-radius: 10px;
+  border-radius: var(--r-full);
   background: var(--surface-3);
 }
 
@@ -600,4 +570,103 @@ body.is-revealed .connect {
 .obset__row.is-disabled .obset__label,
 .obset__row.is-disabled .obnum {
   opacity: 0.45;
+}
+
+
+/* ══════════════════════════════════════════════════════════════════════════════
+ * Liquid glass · 首次引导
+ *
+ * 和主界面同一套令牌、同一套"凹轨道 + 凸透镜"。引导页只在首启出现，所以这里是
+ * 一次性对齐：卡片、分段、开关、步进器、幽灵按钮，全部走 --lg-*。
+ * 布局与步骤流转一行没动。
+ * ══════════════════════════════════════════════════════════════════════════════ */
+
+/* 背景两团光换成和主界面一样的冷调，引导页和主页面才是同一块玻璃 */
+.onboard__wash {
+  background:
+    radial-gradient(58% 44% at 50% 4%, var(--lg-halo-a), transparent 58%),
+    radial-gradient(46% 36% at 50% 102%, var(--lg-halo-b), transparent 62%);
+}
+
+/* ── 卡片：功能行、设置卡、图标底座 ── */
+
+.obfeat__row,
+.obset,
+.obart {
+  background: var(--lg-sheen), var(--lg-fill);
+  backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
+  box-shadow: var(--lg-inner), var(--lg-drop);
+}
+
+/* logo 底座是"白底墨线"，不跟主题反相，也不该被玻璃化 —— 半透明会让线条发灰。
+ * 白底必须写字面值：#141414 的底配 #0a0a0a 的线，暗色下整块消失。 */
+.obart--logo {
+  background: #ffffff;
+  color: #0a0a0a;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: 0 22px 44px -28px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+/* ── 分段：轨道凹，选中项是白透镜 ── */
+
+.obseg {
+  background: var(--lg-fill-soft);
+  box-shadow: var(--lg-inner);
+}
+
+.obseg__item {
+  transition:
+    background 220ms var(--ease-out),
+    color 180ms var(--ease-out),
+    box-shadow 220ms var(--ease-out);
+}
+
+.obseg__item:hover:not(.is-on) {
+  color: var(--ink);
+}
+
+.obseg__item.is-on {
+  /* Same lightness step as the launcher's segmented control: the selected item is a shade on the
+   * track, not a white lens stuck on top of it. Light theme darkens, dark theme lifts.
+   * 和启动器里的分段控件同一档明度：选中项是轨道上的一档，而不是贴上去的白透镜。
+   * 浅色压深、深色提亮。 */
+  background: var(--pill-active);
+  /* 墨色字面值：浅色下 --pill-active 是浅灰，墨色可读；暗色反过来，见下面的覆盖。 */
+  color: #0a0a0a;
+  box-shadow: 0 1px 2px rgba(10, 10, 10, 0.06);
+}
+
+[data-theme="dark"] .obseg__item.is-on {
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+}
+
+/* ── 步进器 ── */
+
+.obnum {
+  background: var(--lg-fill-soft);
+  box-shadow: var(--lg-inner);
+}
+
+/* ── 底部按钮：主按钮保持墨色（和启动键一致），幽灵键给玻璃 ── */
+
+.obtn--ghost {
+  background: var(--lg-fill);
+  backdrop-filter: blur(var(--lg-blur-sm)) saturate(var(--lg-sat));
+  -webkit-backdrop-filter: blur(var(--lg-blur-sm)) saturate(var(--lg-sat));
+  box-shadow: var(--lg-inner);
+}
+
+.obtn:active {
+  transform: scale(0.97);
+}
+
+/* 跳过键是浮在左上角的文字按钮，给一层很轻的玻璃底，别让它悬空 */
+.onboard__skip {
+  background: var(--lg-fill);
+  backdrop-filter: blur(var(--lg-blur-sm));
+  -webkit-backdrop-filter: blur(var(--lg-blur-sm));
+  box-shadow: var(--lg-inner);
 }

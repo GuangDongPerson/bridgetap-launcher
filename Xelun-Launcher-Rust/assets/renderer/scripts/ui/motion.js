@@ -133,10 +133,24 @@ export function slideIndicator(track, activeItem) {
   if (!track || !activeItem) {
     return;
   }
-  const parent = track.parentElement.getBoundingClientRect();
+  const host = track.parentElement;
+  const parent = host.getBoundingClientRect();
   const rect = activeItem.getBoundingClientRect();
+  /*
+   * The track is absolutely positioned against the host's *padding* box, so its resting X already
+   * equals the host's border + padding. That number used to be hard-coded as 3, which quietly
+   * assumed `padding: 3px` and no visible border; with the groove at 4px and a real 1px border the
+   * pill would sit 2px right of every tab. Read it from the computed style instead, so the two can
+   * never drift apart again.
+   *
+   * 滑块是相对宿主的 *padding* 盒绝对定位的，所以它的静止 X 本来就等于宿主的边框 + 内边距。这个
+   * 数字以前写死成 3，等于默认 `padding: 3px` 且没有可见边框；凹槽改成 4px 并且真的加了 1px
+   * 边框之后，滑块会比每个页签偏右 2px。改成从计算样式里读，两者就再也不会各走各的。
+   */
+  const style = getComputedStyle(host);
+  const inset = (parseFloat(style.borderLeftWidth) || 0) + (parseFloat(style.paddingLeft) || 0);
   track.style.width = rect.width + 'px';
-  track.style.transform = 'translateX(' + (rect.left - parent.left - 3) + 'px)';
+  track.style.transform = 'translateX(' + (rect.left - parent.left - inset) + 'px)';
 }
 
 /**

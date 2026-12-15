@@ -14,6 +14,11 @@
   overflow: hidden;
   border-radius: var(--r-window);
   background: var(--shell-gradient);
+  /* Same duration as <html>'s, same easing: the two layers move together, so a theme switch is one
+   * crossfade instead of a fade plus a strip of the old colour at the edge.
+   * 与 <html> 同一条曲线、同一个时长：两层一起走，切主题才是一次交叉淡入，而不是淡入之外还在边
+   * 上留一条旧颜色。 */
+  transition: background-color 160ms ease;
   /* A 1px inner stroke trims the edge, as before · 和原来一样，一圈内描边收边 */
   box-shadow: inset 0 0 0 1px var(--line);
 }
@@ -149,46 +154,13 @@ html[data-maximized="1"] .shell {
   overflow: hidden;
 }
 
-/* Two glows: blue primary, purple secondary, sitting under the content like the reference page's grouped-glow · 两团辉光：蓝主、紫辅，和参考页的 grouped-glow 一样压在内容下面 */
-.stage__glow {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(6px);
-}
-
-.stage__glow--blue {
-  top: -22%;
-  left: 8%;
-  width: 720px;
-  height: 620px;
-  background: radial-gradient(circle at 50% 45%, var(--halo-a), transparent 66%);
-}
-
-.stage__glow--violet {
-  right: -12%;
-  bottom: -28%;
-  width: 620px;
-  height: 560px;
-  background: radial-gradient(circle at 50% 50%, var(--halo-b), transparent 68%);
-}
-
-/* Fine grid: 24px, extremely low contrast, visible only up close · 细网格：24px，极低对比，只在近处可见 */
-.stage__grid {
-  position: absolute;
-  inset: 0;
-  background-image:
-    linear-gradient(var(--grid-line) 1px, transparent 1px),
-    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
-  background-size: 24px 24px;
-  mask-image: radial-gradient(120% 90% at 50% 0%, #000 0%, transparent 72%);
-  -webkit-mask-image: radial-gradient(120% 90% at 50% 0%, #000 0%, transparent 72%);
-}
-
-.stage__vignette {
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(140% 110% at 50% 0%, transparent 40%, var(--vignette) 100%);
-}
+/* The backdrop is one flat colour (--shell-gradient) with nothing drawn on it. The glow pair and
+ * the 24px grid that used to sit here are gone: they fought the strips for attention, and the
+ * grid's own mask left the top of the page brighter than the bottom. Nothing replaces them.
+ *
+ * 背景就是一块平整的底色（--shell-gradient），上面不画任何东西。原来的两团辉光和 24px 网格已经移除：
+ * 它们和细条抢注意力，而网格自带的遮罩还让页面上半比下半亮。不补任何替代物。
+ */
 
 /* ── Content column · 内容列 ────────────────────────────── */
 
@@ -280,6 +252,64 @@ html[data-maximized="1"] .shell {
   display: block;
 }
 
+/* ── Card lists: the bottom edge · 卡片列表：下缘 ────────── */
+
+/* A grid that stops on a hard line reads as "cut off", not as "there is more below". The mask puts a
+ * fade on the *scroll container*, not on the content: a mask on the content would travel with the
+ * content and dim the cards it is supposed to reveal, while this one stays pinned to the viewport and
+ * only ever eats the last 56px of air. The top stays fully opaque, so the page header, the segmented
+ * control and a page's own bar — all of them above or at the top of the scroller — never pass under
+ * it.
+ *
+ * `--scrollfade` is the height of that band, and it is a registered property for one reason: the
+ * class `ui/scroll-fade.js` sets at the end of a list has to be able to *ramp* the band to nothing.
+ * A mask cannot be transitioned, but this length can, so the last row comes back to full contrast
+ * over 180ms instead of snapping.
+ *
+ * `padding-bottom` is the air the last card needs in order to scroll clear of the band; the page
+ * containers inside (`.plugins`, `.settings`, `.pdetail-page` …) add their own 12px on top of it.
+ *
+ * 一排卡片停在一条硬线上，读起来是"被截断了"，不是"下面还有"。遮罩挂在**滚动容器**上而不是内容上：挂
+ * 在内容上的遮罩会跟着内容一起滚，把本该露出来的卡片压暗；挂在容器上的这一条始终贴着视口，只吃最后 56px
+ * 的空白。顶部完全不透明，所以页头、分段控件和各页自己的工具栏（它们都在滚动容器之上或顶端）永远不会被
+ * 它盖到。
+ *
+ * `--scrollfade` 是这条渐变带的高度，注册成 @property 只为一件事：`ui/scroll-fade.js` 在列表末尾挂的
+ * 那个 class 必须能把这条带**渐变**到零。遮罩本身没法 transition，但这个长度可以，于是最后一行用 180ms
+ * 回到全对比，而不是"啪"一下跳回来。
+ *
+ * `padding-bottom` 是最后一张卡片滚出这条带所需的空气；里面的页面容器（`.plugins`、`.settings`、
+ * `.pdetail-page` …）各自还有 12px，加在一起。 */
+
+@property --scrollfade {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+.view--scrollfade {
+  --scrollfade: 56px;
+  padding-bottom: 40px;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - var(--scrollfade)), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - var(--scrollfade)), transparent 100%);
+  transition: --scrollfade 180ms ease;
+}
+
+/* Nothing left to scroll — either the list is at its end or it never overflowed. */
+/* 下面没东西可滚了——要么已经到底，要么本来就没超出。 */
+.view--scrollfade.is-at-bottom {
+  --scrollfade: 0px;
+}
+
+/* The drop frame covers the whole plugin page while a file is held over the window, and its dashed
+ * outline sits right on the bottom edge the mask is eating. The frame is a moment, the fade is a
+ * permanent state: the band closes for as long as it is up.
+ * 文件悬在窗口上时投放框铺满整个插件页，而那圈虚线正好压在遮罩啃的下缘上。投放框是一瞬间，淡出是常驻
+ * 状态：它出来的时候把这条带收掉。 */
+.view--plugins:has(.plugins__drop:not([hidden])) {
+  --scrollfade: 0px;
+}
+
 .device-grid {
   display: grid;
   /* 300 rather than 320: with the status strip gone the card is ~120 tall, and at a 320 floor a
@@ -305,12 +335,14 @@ html[data-maximized="1"] .shell {
   gap: var(--gap-12);
 }
 
+/* Same reasoning as `.empty__desc`: this line carries a status sentence, not a counter. */
+/* 和 `.empty__desc` 同理：这行是一句状态说明，不是一个数字。 */
 .tip {
   margin-top: 12px;
   text-align: center;
   font-size: var(--fs-tiny);
   line-height: 16px;
-  color: var(--ink-3);
+  color: var(--ink-2);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

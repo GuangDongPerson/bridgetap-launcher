@@ -27,36 +27,135 @@ pub fn share(file: &str) -> Value {
             crate::winutil::open_external(&url);
             json!({ "ok": true, "url": url })
         }
-        Err(error) => json!({ "ok": false, "error": error }),
+        Err(error) => json!({ "ok": false, "code": error.code, "error": error.detail }),
     }
 }
 
-fn share_to(file: &str, endpoint: &str) -> Result<String, String> {
-    let path = resolve(Kind::Replay, file)?;
-    if fs::metadata(&path).map_err(|e| e.to_string())?.len() > 4 * 1024 * 1024 {
-        return Err("Published replays must be 4 MiB or smaller.".into());
+/// A publish failure: a stable code the UI can translate, plus the detail for the log and for
+/// anything the UI has no wording for.
+///
+/// <p>The code is not decoration. The first version returned one English string, and on a Chinese
+/// screen a network failure read `失败：Could not publish replay: … Connect error: connection timed
+/// out` — a sentence the user cannot act on in a language they may not read, describing a cause it
+/// does not name. A code lets the UI say what to check.
+///
+/// 上传失败：一个界面能翻译的稳定码，加上给日志和"界面没对应文案"时用的细节。
+///
+/// <p>这个码不是装饰。第一版只回一个英文字符串，于是在中文界面上一次网络失败读作
+/// `失败：Could not publish replay: … Connect error: connection timed out`——一句用户既无从下手、
+/// 又用他未必读得懂的语言写的话，说的还是它自己没点明的成因。有了码，界面才能说清该检查什么。
+pub struct PublishError {
+    pub code: &'static str,
+    pub detail: String,
+}
+
+impl PublishError {
+    fn new(code: &'static str, detail: impl Into<String>) -> Self {
+        PublishError { code, detail: detail.into() }
     }
-    let bytes = fs::read(&path).map_err(|e| e.to_string())?;
+}
+
+impl std::fmt::Display for PublishError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "{}", self.detail)
+    }
+}
+
+/// What went wrong with a transport error, in the terms a user can act on.
+///
+/// <p>`ureq` reports a timeout as an `Io` error whose message is the only place the distinction lives,
+/// so the message is inspected rather than the kind alone. Everything unrecognised becomes `network`:
+/// guessing "it was the proxy" from an unknown failure would send the user to the wrong setting.
+///
+/// 一次传输错误在"用户能据此行动"的层面上是什么。
+///
+/// <p>`ureq` 把超时报成 `Io` 错误，区别只存在于消息里，所以看消息而不只看 kind。认不出来的一律归
+/// `network`：从一个未知失败里猜"是代理的问题"，会把用户指到错误的设置上。
+fn transport_code(error: &ureq::Error) -> &'static str {
+    let transport = match error {
+        ureq::Error::Transport(transport) => transport,
+        _ => return "network",
+    };
+    let message = transport.to_string().to_ascii_lowercase();
+    match transport.kind() {
+        ureq::ErrorKind::Dns => "dns",
+        ureq::ErrorKind::ProxyConnect | ureq::ErrorKind::ProxyUnauthorized | ureq::ErrorKind::InvalidProxyUrl => "proxy",
+        ureq::ErrorKind::ConnectionFailed => "connect",
+        _ if message.contains("timed out") || message.contains("timeout") => "timeout",
+        _ if message.contains("connection refused") => "connect",
+        _ => "network",
+    }
+}
+
+fn share_to(file: &str, endpoint: &str) -> Result<String, PublishError> {
+    let path = resolve(Kind::Replay, file).map_err(|detail| PublishError::new("invalid-file", detail))?;
+    let size = fs::metadata(&path)
+        .map_err(|error| PublishError::new("missing", error.to_string()))?
+        .len();
+    if size > 4 * 1024 * 1024 {
+        return Err(PublishError::new("too-large", "Published replays must be 4 MiB or smaller."));
+    }
+    let bytes = fs::read(&path).map_err(|error| PublishError::new("missing", error.to_string()))?;
     publish(&bytes, endpoint)
 }
 
-fn publish(bytes: &[u8], endpoint: &str) -> Result<String, String> {
-    let agent = crate::net::agent(std::time::Duration::from_secs(10), std::time::Duration::from_secs(30), "BridgeTap-Launcher");
+fn publish(bytes: &[u8], endpoint: &str) -> Result<String, PublishError> {
+    // The connect budget is larger than before, and larger than the other two call sites: this is the
+    // only request that has to establish a proxy tunnel before TLS even starts, and a 4 MiB body can
+    // take a while on a slow uplink. The old 10 s / 30 s pair was measured against a direct connection
+    // that never got off the ground, so neither number had ever actually been exercised.
+    // 连接预算比原来大，也比另外两个调用点大：这是唯一一个要先建代理隧道、再开始 TLS 的请求，而 4 MiB 的
+    // 正文在慢上行上要花不少时间。旧的 10 秒 / 30 秒那一对是按一个根本没起来的直连测的，两个数其实都从没
+    // 被真正跑到过。
+    let agent = crate::net::agent(
+        &crate::net::host_of(endpoint),
+        std::time::Duration::from_secs(20),
+        std::time::Duration::from_secs(120),
+        "BridgeTap-Launcher",
+    );
     let response = agent.post(endpoint).set("Content-Type", "application/octet-stream").send_bytes(bytes);
     let response = match response {
         Ok(response) => response,
         Err(ureq::Error::Status(status, response)) => {
             let detail = response.into_json::<Value>().ok().and_then(|v| v["error"].as_str().map(str::to_string));
-            return Err(detail.unwrap_or_else(|| format!("Publishing failed (HTTP {status}).")));
+            return Err(PublishError::new(
+                status_code(status),
+                detail.unwrap_or_else(|| format!("Publishing failed (HTTP {status}).")),
+            ));
         }
-        Err(error) => return Err(format!("Could not publish replay: {error}")),
+        Err(error) => {
+            let code = transport_code(&error);
+            return Err(PublishError::new(code, format!("Could not publish replay: {error}")));
+        }
     };
-    let data: Value = response.into_json().map_err(|_| "Invalid publishing response".to_string())?;
+    let data: Value = response
+        .into_json()
+        .map_err(|_| PublishError::new("bad-response", "Invalid publishing response"))?;
     let id = data["id"].as_str().unwrap_or("");
-    if id.len() != 36 || !id.bytes().enumerate().all(|(i,c)| {
-        if [8,13,18,23].contains(&i) { c == b'-' } else { c.is_ascii_digit() || (b'a'..=b'f').contains(&c) }
-    }) { return Err("The publishing service returned an invalid replay link.".into()); }
+    if id.len() != 36 || !id.bytes().enumerate().all(|(i, c)| {
+        if [8, 13, 18, 23].contains(&i) { c == b'-' } else { c.is_ascii_digit() || (b'a'..=b'f').contains(&c) }
+    }) {
+        return Err(PublishError::new(
+            "bad-response",
+            "The publishing service returned an invalid replay link.",
+        ));
+    }
     Ok(format!("{WEB_VIEWER}/{id}"))
+}
+
+/// An HTTP status as a code the UI has wording for: the body's own message when it gave one, `http`
+/// otherwise, and `too-large` for the one status the server uses to mean "this file is too big".
+///
+/// HTTP 状态码转成界面有文案的码：服务端自己给了消息就用它，否则是 `http`；而服务端用来表示
+/// "文件太大"的那一个状态码单独归到 `too-large`。
+fn status_code(status: u16) -> &'static str {
+    match status {
+        413 => "too-large",
+        401 | 403 => "http-auth",
+        429 => "http-busy",
+        500..=599 => "http-server",
+        _ => "http",
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -328,6 +427,63 @@ pub fn delete(kind: Kind, relative: &str) -> Value {
     }
 }
 
+/// Delete a whole selection in one call.
+///
+/// <p>The page used to walk its selection one file at a time, and every file was a full round trip
+/// through the webview: a JSON message out, an `evaluate_script` back. That trip is cheap while the
+/// window is being painted, and expensive — hundreds of milliseconds — when Chromium throttles a
+/// background or unfocused view. Twenty files then took either an instant or five seconds, depending
+/// on nothing more than whether anyone was looking at the window. One call, one answer: the loop
+/// belongs here, on the side whose only work is `remove_file`.
+///
+/// <p>Failure is reported per file, not as one boolean. A file that could not be deleted (still open
+/// in the game, say) is not a reason to claim the others did not happen — the page has to re-list
+/// anyway, and the rows that survived are the ones the folder still has.
+///
+/// 整个选择一次删完。
+///
+/// <p>以前页面是一个文件一个文件走，每个文件都是一次完整的 webview 往返：一条 JSON 消息出去，一次
+/// `evaluate_script` 回来。窗口正在绘制时这趟来回很便宜；而 Chromium 在后台或失焦视图上节流时，它
+/// 贵到几百毫秒一次。于是同样二十个文件，有时一瞬删完，有时要五秒——区别只在于当时有没有人在看着
+/// 这个窗口。一次调用、一个回答：循环应该在这一侧，这里的全部工作就是 `remove_file`。
+///
+/// <p>失败是按文件报的，不是一个布尔。删不掉的文件（比如游戏还占着）不能成为"其它都没发生"的理由
+/// ——页面本来就要重新列一遍，留下来的那些行就是目录里还在的东西。
+pub fn delete_many(kind: Kind, relatives: &[String]) -> Value {
+    let mut deleted: Vec<String> = Vec::new();
+    let mut failed: Vec<Value> = Vec::new();
+    for relative in relatives {
+        if kind == Kind::Island && relative.starts_with("defaults/") {
+            failed.push(json!({ "file": relative, "error": "built-in islands cannot be deleted" }));
+            continue;
+        }
+        match resolve(kind, relative) {
+            Ok(path) => match fs::remove_file(&path) {
+                Ok(()) => deleted.push(relative.clone()),
+                Err(e) => failed.push(json!({ "file": relative, "error": e.to_string() })),
+            },
+            Err(e) => failed.push(json!({ "file": relative, "error": e })),
+        }
+    }
+    json!({ "ok": failed.is_empty(), "deleted": deleted, "failed": failed })
+}
+
+/// The same one-call shape for the star, which had the same N-round-trips problem.
+/// 星标共用同一个"一次调用"的形状——它原来也有 N 次往返的毛病。
+pub fn protect_many(relatives: &[String], on: bool) -> Value {
+    let mut done: Vec<String> = Vec::new();
+    let mut failed: Vec<Value> = Vec::new();
+    for relative in relatives {
+        let result = set_protected(relative, on);
+        if result["ok"] == json!(true) {
+            done.push(relative.clone());
+        } else {
+            failed.push(json!({ "file": relative, "error": result["error"].clone() }));
+        }
+    }
+    json!({ "ok": failed.is_empty(), "done": done, "failed": failed })
+}
+
 /// Rewrites one key of a replay's `metadata.properties`, copying the recording through untouched.
 /// 改写回放 `metadata.properties` 里的一个键，录像数据原样拷贝。
 fn set_property(path: &Path, key: &str, value: &str) -> Result<(), String> {
@@ -507,6 +663,13 @@ pub fn game_state() -> Value {
 mod tests {
     use super::*;
 
+    /// The folder tests all steer `LOCALAPPDATA`, and cargo runs test functions in parallel: without
+    /// this, two of them point the same variable at two scratch folders and each sees the other's
+    /// files. One lock, taken for the whole test body.
+    /// 目录相关的测试都会改 `LOCALAPPDATA`，而 cargo 并行跑测试：没有这把锁，两个测试会把同一个变量
+    /// 指向两个临时目录，各自看到对方的文件。一把锁，整段测试期间持有。
+    static ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     #[test]
     fn publishing_checks_the_response_and_reports_storage_errors() {
         use std::net::TcpListener;
@@ -530,15 +693,76 @@ mod tests {
                 write!(socket, "HTTP/1.1 {status} Result\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
             });
             let result = publish(b"test", &endpoint);
-            assert_eq!(result.unwrap_or_else(|error| error), expected);
+            // The detail is what the old test compared against, and it is still what the log gets;
+            // the code is the new part, and it is checked where the server's status is what decides it.
+            // 细节仍是旧测试比对的东西，也是日志里那一份；码是新增的部分，在"由服务端状态决定"的地方单独断言。
+            assert_eq!(result.unwrap_or_else(|error| error.detail), expected);
             server.join().unwrap();
+        }
+    }
+
+    /// A bulk delete answers per file: what went, what stayed, and why.
+    ///
+    /// <p>The page re-lists the folder after this call and trusts that list, so the only thing the
+    /// answer owes it is the truth about which rows survived. A path that is refused (climbing out of
+    /// the folder) must be reported, not skipped, or the page would think it had been deleted.
+    ///
+    /// 批量删除按文件回答：删掉了什么、留下了什么、为什么。页面在这个调用之后重新列目录并相信那份结果，
+    /// 所以答案唯一欠它的就是"哪些行还活着"的真相。被拒绝的路径（爬出目录）必须报出来而不是跳过，
+    /// 否则页面会以为它已经被删了。
+    #[test]
+    fn bulk_delete_reports_each_file() {
+        let _env = ENV.lock().unwrap_or_else(|e| e.into_inner());
+        let home = std::env::temp_dir().join(format!("xelun-media-bulk-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&home);
+        let previous = std::env::var_os("LOCALAPPDATA");
+        std::env::set_var("LOCALAPPDATA", &home);
+        fs::create_dir_all(Kind::Replay.dir()).unwrap();
+        for name in ["A.btreplay", "B.btreplay", "C.btreplay"] {
+            fs::write(Kind::Replay.dir().join(name), b"PK").unwrap();
+        }
+        // Make one of them impossible to remove by replacing it with a directory of the same name:
+        // the delete then fails for a reason that has nothing to do with our own checks.
+        // 让其中一个删不掉：把它换成一个同名目录，于是失败原因与我们自己的校验无关。
+        fs::remove_file(Kind::Replay.dir().join("B.btreplay")).unwrap();
+        fs::create_dir_all(Kind::Replay.dir().join("B.btreplay").join("keep")).unwrap();
+
+        let answer = delete_many(Kind::Replay, &[
+            "A.btreplay".to_string(),
+            "B.btreplay".to_string(),
+            "../escape.btreplay".to_string(),
+            "C.btreplay".to_string(),
+        ]);
+        let deleted: Vec<&str> = answer["deleted"].as_array().unwrap().iter()
+            .filter_map(|value| value.as_str()).collect();
+        let failed: Vec<&str> = answer["failed"].as_array().unwrap().iter()
+            .filter_map(|value| value["file"].as_str()).collect();
+        assert_eq!(deleted, vec!["A.btreplay", "C.btreplay"]);
+        assert_eq!(failed, vec!["B.btreplay", "../escape.btreplay"]);
+        assert_eq!(answer["ok"], json!(false), "a partial failure is not ok");
+        assert!(!Kind::Replay.dir().join("A.btreplay").exists());
+        assert!(Kind::Replay.dir().join("B.btreplay").exists());
+
+        let _ = fs::remove_dir_all(&home);
+        match previous {
+            Some(value) => std::env::set_var("LOCALAPPDATA", value),
+            None => std::env::remove_var("LOCALAPPDATA"),
         }
     }
 
     #[test]
     fn manage_replay_files() {
+        let _env = ENV.lock().unwrap_or_else(|e| e.into_inner());
         let home = std::env::temp_dir().join(format!("xelun-media-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&home);
+        // `plugins::root()` reads this out of the environment, so the test has to point it at a
+        // scratch folder. The previous value is put back on the way out: the tests run one at a
+        // time, but a leaked path would still silently redirect any later test that resolves a
+        // plugin folder, and the failure would look like a missing plugin rather than a bad test.
+        // `plugins::root()` 从环境变量读这个路径，所以测试必须把它指到临时目录。退出时把原值放回去：
+        // 测试是串行跑的，但漏出去的路径仍会悄悄改变后面任何解析插件目录的测试，
+        // 那种失败看起来像"插件不见了"，而不是"测试写坏了"。
+        let previous = std::env::var_os("LOCALAPPDATA");
         std::env::set_var("LOCALAPPDATA", &home);
         let dir = Kind::Replay.dir();
         fs::create_dir_all(&dir).unwrap();
@@ -577,5 +801,9 @@ mod tests {
         assert_eq!(delete(Kind::Replay, "Best  run.btreplay")["ok"], json!(true));
         assert!(list(Kind::Replay)["items"].as_array().unwrap().is_empty());
         let _ = fs::remove_dir_all(&home);
+        match previous {
+            Some(value) => std::env::set_var("LOCALAPPDATA", value),
+            None => std::env::remove_var("LOCALAPPDATA"),
+        }
     }
 }

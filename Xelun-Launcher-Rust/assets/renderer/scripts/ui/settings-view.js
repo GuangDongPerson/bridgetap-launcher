@@ -11,6 +11,7 @@
  */
 
 import { t, fieldText, optionText, locale, locales, requestedLocale, localised } from '../i18n.js';
+import { createSwitchControl } from './switch-control.js';
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -35,21 +36,6 @@ function row(field) {
   const control = el('div', 'srow__ctl');
   wrap.append(text, control);
   return { wrap, control };
-}
-
-function switchControl(value, onChange) {
-  const button = el('button', 'switch');
-  button.type = 'button';
-  button.setAttribute('role', 'switch');
-  const on = value === true || value === 'true';
-  button.setAttribute('aria-checked', on ? 'true' : 'false');
-  button.append(el('span', 'switch__knob'));
-  button.addEventListener('click', () => {
-    const next = button.getAttribute('aria-checked') !== 'true';
-    button.setAttribute('aria-checked', next ? 'true' : 'false');
-    onChange(next);
-  });
-  return button;
 }
 
 function segmentedControl(field, value, onChange) {
@@ -116,12 +102,43 @@ function rangeControl(field, value, onChange) {
  *
  * <p>这类行不存值，所以永远不回报数值——按下按钮只把这一行本身交出去，由 app.js 决定打开什么。
  */
+/**
+ * The button (or buttons) an `action` row offers.
+ *
+ * <p>Most rows offer one. `modPath` offers two — reveal the file, or point the launcher at a
+ * different one — and they belong together, so the row renders them side by side instead of the page
+ * growing a second row that says almost the same thing. The extra ones are declared in the field
+ * table (`extraActions`), in the same shape as the primary, and come first: "open" then "relocate".
+ *
+ * 动作行提供的按钮。
+ *
+ * <p>多数行只有一个。`modPath` 有两个——在目录里选中这个文件，或者把启动器指到另一个文件——它们该在
+ * 一起，所以这一行把它们并排画出来，而不是让页面多出一行几乎同义的东西。附加按钮在字段表里声明
+ * （`extraActions`），形状与主按钮相同，排在前面："打开"然后是"重新定位"。
+ */
 function actionControl(field, onAction) {
-  const button = el('button', 'ghost ghost--tiny', t(field.actionLabelKey || field.labelKey));
-  button.type = 'button';
-  button.dataset.action = field.action || field.key;
-  button.addEventListener('click', () => onAction(field, button));
-  return button;
+  const extra = Array.isArray(field.extraActions) ? field.extraActions : [];
+  if (!extra.length) {
+    const button = el('button', 'ghost ghost--tiny', t(field.actionLabelKey || field.labelKey));
+    button.type = 'button';
+    button.dataset.action = field.action || field.key;
+    button.addEventListener('click', () => onAction(field, button));
+    return button;
+  }
+  const wrap = el('div', 'btnrow');
+  for (const action of extra) {
+    const button = el('button', 'ghost ghost--tiny', t(action.labelKey));
+    button.type = 'button';
+    button.dataset.action = action.action;
+    button.addEventListener('click', () => onAction(field, button));
+    wrap.append(button);
+  }
+  const primary = el('button', 'ghost ghost--tiny', t(field.actionLabelKey || field.labelKey));
+  primary.type = 'button';
+  primary.dataset.action = field.action || field.key;
+  primary.addEventListener('click', () => onAction(field, primary));
+  wrap.append(primary);
+  return wrap;
 }
 
 function numberControl(field, value, onChange) {
@@ -353,7 +370,14 @@ function colorSection(fields, values, onChange) {
     const block = el('div', 'crow');
     block.dataset.key = field.key;
     const line = el('div', 'crow__head');
-    const name = field.labelArg ? t(field.labelArg) : String(field.label || field.key);
+    // Same resolution as the tooltip above: `fieldText` follows labelArg → labelKey → label, and it
+    // takes a locale map for `label` without painting `[object Object]`. `String(field.label …)`
+    // here is the one place that would, and it used to be the only reason these rows had to keep a
+    // plain string. Keeping the two in step is what makes a plugin-declared colour row possible.
+    // 与上面的提示同一套解析：`fieldText` 按 labelArg → labelKey → label 走，`label` 是语言映射时也不会
+    // 印出 `[object Object]`。这里的 `String(field.label …)` 是唯一会印出来的写法，也正是这些行一直
+    // 只能写纯字符串的原因。两者保持一致，插件自己声明的配色行才有可能。
+    const name = fieldText(field, 'label') || String(field.key);
     line.append(el('span', 'crow__label', name));
     const code = String((values && values[field.key]) || 'f').toLowerCase();
     line.append(el('span', 'crow__code', '§' + code + ' · ' + paletteOf(code).name));
@@ -395,7 +419,7 @@ export function renderModSettings(host, fields, values, onChange, onAction) {
         }
       }));
     } else if (field.type === 'switch') {
-      control.append(switchControl(value, (next) => onChange(field.key, next)));
+      control.append(createSwitchControl(value, (next) => onChange(field.key, next)));
     } else if (field.type === 'segmented') {
       control.append(segmentedControl(field, value, (next) => onChange(field.key, next)));
     } else if (field.type === 'select') {
@@ -417,13 +441,25 @@ export function renderModSettings(host, fields, values, onChange, onAction) {
 /**
  * Draw the injector settings.
  *
+ * <p>The mod config file used to have a row here, left over from before BridgeTap was split into a
+ * launcher and a plugin: pointing that file somewhere else is a property of the plugin, so the row
+ * moved to the plugin's own page (it is an `action` row in the field table, `modPath`). The folder
+ * shortcut below still needs to know whether the file has been located, hence `modPath` in `state`.
+ *
  * 画注入器设置。
+ *
+ * <p>"模组配置文件"原来在这里有一行，是 BridgeTap 拆成启动器 + 插件之前的遗留：把那个文件指到别处是
+ * 插件自己的属性，所以这一行搬到了插件页（字段表里的 `action` 行，`modPath`）。下面那条目录快捷入口
+ * 现在只剩"日志目录"——"模组配置"也跟着搬过去了，所以 `state.modPath` 在这个函数里已经不再被读取。
  * @param {HTMLElement} host
- * @param {{logLines:number, theme:{mode:string}, modPath:string|null, version:string,
- *          autoInject:boolean, autoInjectDelaySec:number, launchOnStartup:boolean}} state
- * @param {{onLogLines:(n:number)=>void, onTheme:(mode:string)=>void, onRelocate:()=>void,
+ * @param {{logLines:number, showLogTab:boolean, theme:{mode:string}, modPath:string|null, version:string,
+ *          autoInject:boolean, autoInjectDelaySec:number, launchOnStartup:boolean,
+ *          mcpEnabled:boolean, mcpAddress:string, mcpPort:number}} state
+ * @param {{onLogLines:(n:number)=>void, onShowLogTab:(on:boolean)=>void, onTheme:(mode:string)=>void,
  *          onOpenFolder:(which:string)=>void, onAutoInject:(on:boolean)=>void,
- *          onAutoInjectDelay:(seconds:number)=>void, onLaunchOnStartup:(on:boolean)=>void}} actions
+ *          onAutoInjectDelay:(seconds:number)=>void, onLaunchOnStartup:(on:boolean)=>void,
+ *          onMcpEnabled:(on:boolean)=>void, onMcpAddress:(address:string)=>void,
+ *          onMcpPort:(port:number)=>void}} actions
  */
 export function renderAppSettings(host, state, actions) {
   host.replaceChildren();
@@ -470,10 +506,26 @@ export function renderAppSettings(host, state, actions) {
   ));
   host.append(logRow.wrap);
 
+  // The log segment on the bar above. A launcher setting, not a BridgeTap one: the bar belongs to
+  // this window, so the switch that decides what is on it sits with the other choices about this
+  // window — including the line cap right above it. Folding it in or out is animated by the shell.
+  // 上方那一栏里的日志分段。它是启动器的设置、不是 BridgeTap 的：那一栏属于这个窗口，所以决定栏里有
+  // 什么的开关和这个窗口的其它选择放在一起——包括它正上方那个行数上限。收放由外框做动画。
+  const logTabRow = row({
+    key: 'showLogTab',
+    labelKey: 'injector.showLogTab.label',
+    hintKey: 'injector.showLogTab.hint'
+  });
+  logTabRow.control.append(createSwitchControl(
+    state.showLogTab ? 'true' : 'false',
+    (next) => actions.onShowLogTab(next)
+  ));
+  host.append(logTabRow.wrap);
+
   // Launch at startup
   // 开机自启
   const startupRow = row({ key: 'launchOnStartup', labelKey: 'injector.launchOnStartup.label' });
-  startupRow.control.append(switchControl(
+  startupRow.control.append(createSwitchControl(
     state.launchOnStartup ? 'true' : 'false',
     (next) => actions.onLaunchOnStartup(next)
   ));
@@ -500,7 +552,7 @@ export function renderAppSettings(host, state, actions) {
   const checkBtn = el('button', 'ghost ghost--tiny', t('injector.autoUpdate.check'));
   checkBtn.type = 'button';
   checkBtn.addEventListener('click', () => actions.onCheckUpdate(checkBtn));
-  updateRow.control.append(checkBtn, switchControl(
+  updateRow.control.append(checkBtn, createSwitchControl(
     state.autoUpdateCheck ? 'true' : 'false',
     (next) => actions.onAutoUpdate(next)
   ));
@@ -509,7 +561,7 @@ export function renderAppSettings(host, state, actions) {
   // Check updates via mirror (only meaningful when direct access fails, hence no extra explanatory text)
   // 走镜像查更新（只在直连不通时才有意义，所以没有额外说明文字）
   const mirrorRow = row({ key: 'useMirrorCheck', labelKey: 'injector.mirrorCheck.label' });
-  mirrorRow.control.append(switchControl(
+  mirrorRow.control.append(createSwitchControl(
     state.useMirrorCheck ? 'true' : 'false',
     (next) => actions.onMirrorCheck(next)
   ));
@@ -520,16 +572,55 @@ export function renderAppSettings(host, state, actions) {
   // Discord 状态显示。只有一个开关，别的什么都没有：卡片属于哪个应用是这个构建的固有属性，不是
   // 用户机器上的配置，所以这里没有任何要填的东西。
   const presenceRow = row({ key: 'discordPresence', labelKey: 'injector.discordPresence.label' });
-  presenceRow.control.append(switchControl(
+  presenceRow.control.append(createSwitchControl(
     state.discordPresence ? 'true' : 'false',
     (next) => actions.onDiscordPresence(next)
   ));
   host.append(presenceRow.wrap);
 
+  // MCP Server: off by default because it exposes local plugin/config operations to an AI agent.
+  // The listener address and port are editable whether the service is currently on or off, so the
+  // user can prepare a non-default endpoint before the first start.
+  // MCP 服务：默认关闭，因为它会把本机插件与配置操作暴露给 AI Agent。监听地址和端口在开关关闭时
+  // 也可编辑，方便用户先配置端点再开启。
+  const mcpRow = row({
+    key: 'mcpEnabled',
+    labelKey: 'injector.mcpEnabled.label',
+    hintKey: 'injector.mcpEnabled.hint'
+  });
+  mcpRow.control.append(createSwitchControl(
+    state.mcpEnabled ? 'true' : 'false',
+    (next) => actions.onMcpEnabled(next)
+  ));
+  host.append(mcpRow.wrap);
+
+  const mcpAddressRow = row({
+    key: 'mcpAddress',
+    labelKey: 'injector.mcpAddress.label',
+    hintKey: 'injector.mcpAddress.hint'
+  });
+  mcpAddressRow.control.append(textControl(
+    { maxLength: 253 },
+    state.mcpAddress,
+    (next) => actions.onMcpAddress(next)
+  ));
+  host.append(mcpAddressRow.wrap);
+
+  const mcpPortRow = row({
+    key: 'mcpPort',
+    labelKey: 'injector.mcpPort.label'
+  });
+  mcpPortRow.control.append(numberControl(
+    { min: 1, max: 65535, step: 1 },
+    state.mcpPort,
+    (next) => actions.onMcpPort(Number(next))
+  ));
+  host.append(mcpPortRow.wrap);
+
   // Auto inject
   // 自动注入
   const injectRow = row({ key: 'autoInject', labelKey: 'injector.autoInject.label' });
-  injectRow.control.append(switchControl(
+  injectRow.control.append(createSwitchControl(
     state.autoInject ? 'true' : 'false',
     (next) => actions.onAutoInject(next)
   ));
@@ -548,32 +639,18 @@ export function renderAppSettings(host, state, actions) {
   ));
   host.append(delayRow.wrap);
 
-  // Mod config file: the button stays, the path does not. Where the file sits is an implementation
-  // detail; the only thing a user ever needs from this row is the ability to point it elsewhere.
-  // 模组配置文件：按钮留着，路径不显示。文件放在哪是实现细节；这一行对用户唯一有用的能力是
-  // 把它指到别处去。
-  const pathRow = row({ key: 'modPath', labelKey: 'injector.modPath.label' });
-  const pathWrap = el('div', 'pathbox pathbox--action');
-  const relocate = el('button', 'ghost ghost--tiny', t('injector.modPath.relocate'));
-  relocate.type = 'button';
-  relocate.addEventListener('click', actions.onRelocate);
-  pathWrap.append(relocate);
-  pathRow.control.append(pathWrap);
-  host.append(pathRow.wrap);
-
   // Directory shortcuts
   // 目录快捷入口
   const openRow = row({ key: 'folders', labelKey: 'injector.folders.label', hintKey: 'injector.folders.hint' });
-  const openWrap = el('div', 'btnrow');
+  // Only the log folder. "Mod config" used to sit here as well and it was a leftover: that file is
+  // a property of the BridgeTap plugin, and the button now lives on that plugin's own page next to
+  // `Relocate` — the two things one might want to do with the same file, in the same place.
+  // 只剩日志目录。"模组配置"原来也在这里，是个遗留：那个文件是 BridgeTap 插件的属性，按钮现在放在
+  // 插件自己的页面上、`重新定位` 旁边——同一个文件可能想做的两件事，放在同一个地方。
   const logs = el('button', 'ghost ghost--tiny', t('injector.folders.logs'));
   logs.type = 'button';
   logs.addEventListener('click', () => actions.onOpenFolder('logs'));
-  const conf = el('button', 'ghost ghost--tiny', t('injector.folders.config'));
-  conf.type = 'button';
-  conf.disabled = !state.modPath;
-  conf.addEventListener('click', () => actions.onOpenFolder('mod'));
-  openWrap.append(logs, conf);
-  openRow.control.append(openWrap);
+  openRow.control.append(logs);
   host.append(openRow.wrap);
 
   // Version

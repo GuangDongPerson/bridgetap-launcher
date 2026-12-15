@@ -134,30 +134,51 @@
     readPluginSettings: function (id) { return send('plugin:config-read', [id]); },
     writePluginSettings: function (id, patch) { return send('plugin:config-write', [id, patch]); },
 
-    /* The store is two calls, not a stream: one catalogue, then one download per install. Both are
-       slow enough to be answered off the UI thread by the host (see `store:…` in main.rs). */
-    /* 商店是两次调用，不是一条流：先取一次目录，每次安装再下载一次。两者都慢到必须由宿主在界面线程外
-       回答（见 main.rs 的 `store:…`）。 */
-    media: {
-      list: function (kind) { return send('media:list', [kind]); },
-      rename: function (kind, file, name) { return send('media:rename', [kind, file, name]); },
-      remove: function (kind, file) { return send('media:delete', [kind, file]); },
-      protect: function (file, on) { return send('media:protect', [file, on === true]); },
-      importFile: function (kind) { return send('media:import', [kind]); },
-      importBytes: function (kind, name, base64) { return send('media:import-bytes', [kind, name, base64]); },
-      reveal: function (kind, file) { return send('media:reveal', [kind, file || '']); },
-      share: function (file) { return send('media:share', [file]); },
-      webViewer: function (file) { return send('media:web-viewer', [file || '']); },
-      request: function (command) { return send('media:request', [command]); },
-      game: function () { return send('media:game'); }
-    },
+    /* The store is three calls, not a stream: one catalogue, one pass over the release versions it
+       named, then one download per install. All of them are slow enough to be answered off the UI
+       thread by the host (see `store:…` in main.rs). */
+    /* 商店是三次调用，不是一条流：先取一次目录，再对目录里写到的那些发行版查一遍版本，每次安装再下载
+       一次。它们都慢到必须由宿主在界面线程外回答（见 main.rs 的 `store:…`）。 */
     storeCatalog: function () { return send('store:catalog'); },
+    storeVersions: function (links, fresh) { return send('store:versions', [links || [], fresh === true]); },
     storeInstall: function (url) { return send('store:install', [url]); },
+    /* Bytes while an install is in flight. The card puts a progress bar where its button was; the
+       reply to `storeInstall` only arrives once the jar is on disk, which is far too late to draw
+       anything moving. */
+    /* 安装在途时的字节数。卡片会把按钮的位置换成进度条；`storeInstall` 的应答要等 jar 落盘才回来，
+       那时候已经来不及画"正在动"的任何东西。 */
+    onStoreProgress: function (handler) { return on('store:progress', handler); },
 
     listTargets: function (options) { return send('inject:list-targets', [options]); },
     inject: function (pid) { return send('inject:start', [pid]); },
     cancel: function () { return send('inject:cancel'); },
     readLog: function (lines) { return send('log:read', [lines]); },
+
+    /* Replays and islands: managing the files the `bridgetap-replays` plugin keeps, plus the
+       one-line requests that make the running game act on them. `game()` is the freshness probe —
+       the plugin rewrites `data/heartbeat` a few times a second while a client is open. */
+    /* 回放与岛屿：管理 `bridgetap-replays` 插件保存的文件，外加让运行中的游戏照做的那一行请求。
+       `game()` 是"游戏还在吗"的探针——客户端开着时插件每秒钟会重写几次 `data/heartbeat`。 */
+    media: {
+      list: function (kind) { return send('media:list', [kind]); },
+      rename: function (kind, file, name) { return send('media:rename', [kind, file, name]); },
+      remove: function (kind, file) { return send('media:delete', [kind, file]); },
+      // One round trip for a whole selection. Looping `remove` costs one webview trip per file.
+      // 整个选择只走一次往返。循环调 `remove` 是每个文件一次 webview 往返。
+      removeMany: function (kind, files) { return send('media:delete-many', [kind, files]); },
+      protect: function (file, on) { return send('media:protect', [file, on === true]); },
+      protectMany: function (files, on) { return send('media:protect-many', [files, on === true]); },
+      importFile: function (kind) { return send('media:import', [kind]); },
+      importBytes: function (kind, name, base64) { return send('media:import-bytes', [kind, name, base64]); },
+      reveal: function (kind, file) { return send('media:reveal', [kind, file || '']); },
+      // Uploads the file and returns the public link; the host opens it in the browser.
+      // 上传文件并返回公开链接；由宿主在浏览器里打开。
+      share: function (file) { return send('media:share', [file]); },
+      webViewer: function (file) { return send('media:web-viewer', [file]); },
+      request: function (command) { return send('media:request', [command]); },
+      game: function () { return send('media:game'); }
+    },
+
     openFolder: function (which) { return send('app:open-folder', [which]); },
     window: function (op) { return send('window:control', [op]); },
     windowOpacity: function (dim) { return send('window:opacity', [dim === true]); },

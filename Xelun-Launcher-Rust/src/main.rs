@@ -21,6 +21,7 @@ mod inject;
 mod ipc;
 mod logtail;
 mod maintenance;
+mod mcp;
 mod media;
 mod net;
 mod plugins;
@@ -44,7 +45,7 @@ use wry::{PageLoadEvent, WebContext, WebViewBuilder, WebViewBuilderExtWindows};
 
 use state::Shared;
 
-const WINDOW_TITLE: &str = "Xelun · Launcher";
+const WINDOW_TITLE: &str = "Xelun · 启动器";
 
 pub enum UserEvent {
     Ipc { id: u64, channel: String, args: Vec<Value> },
@@ -175,7 +176,7 @@ fn main() {
     let app: Shared = Arc::new(Mutex::new(state::App::new()));
     {
         let state = app.lock().unwrap();
-        sys::init_log(&state.user_data);
+        sys::init_log(&state.logs_dir());
         state::set_exe_dir(state.exe_dir.clone());
     }
     sys::log("start: app created");
@@ -218,6 +219,7 @@ fn main() {
             sys::log(&format!("builtin: {report}"));
         }
     }
+    mcp::sync(&app);
 
     let start_hidden = std::env::args().any(|arg| arg == "--autostart")
         && app.lock().unwrap().settings["launchOnStartup"].as_bool() == Some(true);
@@ -269,6 +271,85 @@ fn main() {
         }
     };
 
+    // The replays plugin owns two of the seven tabs, and its own `showPages` switch decides whether
+    // they exist. The page has to know that before its first paint: the tabs are markup, so a decision
+    // made later in `boot()` is a bar that paints seven items and folds two away in front of the user.
+    // Reading it here costs one descriptor-cached config read, before a window exists at all.
+    //
+    // An absent field means exactly what it means on the plugin's own page - not installed, or a
+    // version that predates the switch - and both of those read as "show them".
+    //
+    // 回放插件拥有七个分段里的两个，由它自己的 `showPages` 开关决定它们存不存在。页面必须在首帧之前
+    // 知道这件事：分段是写死在标记里的，等到 `boot()` 里再决定，就是先画出七项、再当着用户的面收起
+    // 两项。在这里读只花一次走描述符缓存的配置读取，那时窗口都还不存在。
+    //
+    // 字段不存在时的含义与插件自己那一页完全一致——没装，或是版本里还没有这颗开关——两者都读作"显示"。
+    //
+    // The log segment is the same mechanism with the opposite default, but it is *this window's* own
+    // setting, not a plugin's: the bar is ours, and the only code that ever reads the switch is this
+    // process. So it is read straight out of `settings.json` — no descriptor, no properties file, and
+    // it still answers correctly when BridgeTap is not installed at all.
+    //
+    // 运行日志那个分段是同一套机制、相反的默认值，但它是**这个窗口自己的**设置，不属于任何插件：
+    // 那一栏是我们的，读这颗开关的代码只有这个进程。所以直接读 `settings.json`——不经过描述符、不经过
+    // properties 文件，而且 BridgeTap 根本没装的时候它照样答得对。
+    // `showLogTab` used to be declared as a BridgeTap setting, so a machine upgrading from that build
+    // has the user's choice sitting in `bridgetap.properties` and nothing at all in `settings.json`.
+    // Read it across once, before the hint below is built from it — otherwise the first launch after
+    // the move silently folds away a segment the user had turned on.
+    //
+    // Absence in the settings file is what marks "not migrated yet"; the merged default (`false`) makes
+    // the in-memory value useless for that question. The properties file is not rewritten here: saving
+    // any BridgeTap setting drops the key (see `plugins::write_config`), and doing it twice is worse
+    // than doing it once.
+    //
+    // `showLogTab` 曾经被声明为 BridgeTap 的设置，所以从那个构建升上来的机器上，用户的选择躺在
+    // `bridgetap.properties` 里，而 `settings.json` 里什么都没有。在下面用提示拼地址之前先搬一次——
+    // 否则搬完之后第一次启动会悄悄收起一个用户明明打开过的分段。
+    //
+    // 判据是"设置文件里没有这个键"：合并后的默认值（`false`）让内存里的值回答不了这个问题。
+    // 这里不改写 properties：任何一次 BridgeTap 设置保存都会把那个键剔掉（见 `plugins::write_config`），
+    // 改两遍比改一遍更糟。
+    {
+        let mut app_now = app.lock().unwrap();
+        let declared = std::fs::read_to_string(app_now.settings_file())
+            .ok()
+            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+            .map(|value| value.get("showLogTab").is_some())
+            .unwrap_or(false);
+        if !declared {
+            let bridge = plugins::read_config("bridgetap", app_now.mod_file());
+            let path = bridge["path"].as_str().unwrap_or("").to_string();
+            let carried = std::fs::read_to_string(&path)
+                .ok()
+                .and_then(|text| {
+                    text.lines()
+                        .find(|line| line.trim_start().starts_with("showLogTab="))
+                        .map(|line| line.splitn(2, '=').nth(1).unwrap_or("").trim().to_string())
+                });
+            if carried.as_deref() == Some("true") {
+                state::write_app_settings(&mut app_now, &json!({ "showLogTab": true }));
+            }
+        }
+    }
+
+    let url = {
+        let app_now = app.lock().unwrap();
+        let mut hints: Vec<&str> = Vec::new();
+        let replays = plugins::read_config("bridgetap-replays", app_now.mod_file());
+        if replays["values"]["showPages"].as_str() == Some("false") {
+            hints.push("tabs=0");
+        }
+        if app_now.settings["showLogTab"].as_bool() == Some(true) {
+            hints.push("log=1");
+        }
+        if hints.is_empty() {
+            url
+        } else {
+            format!("{url}?{}", hints.join("&"))
+        }
+    };
+
     let mut loop_builder = EventLoopBuilder::<UserEvent>::with_user_event();
     // The window is frameless, so the title bar is the page's own pixels and the drag has to be
     // started from the host. It is started with `WM_SYSCOMMAND` / `SC_MOVE`, not with a synthetic
@@ -289,7 +370,12 @@ fn main() {
     // `XELUN_MSGLOG=1` 记录决定焦点、命中测试与系统命令的那几条窗口消息，将来再遇到"窗口自己动了一下"
     // 的反馈，可以直接指出是哪条消息干的，而不是猜。默认关闭；每条命中的消息写一行文件。
     if std::env::var("XELUN_MSGLOG").is_ok() {
-        loop_builder.with_msg_hook(|raw| {
+        // Same folder as the rest of the diagnostics, not `%TEMP%`: this is a file a user may be
+        // asked to send, and `%TEMP%` is exactly where nobody looks.
+        // 与其它诊断在同一个目录，不再放 `%TEMP%`：这是可能被要求发出来的文件，而 `%TEMP%` 正是没人
+        // 会去看的地方。
+        let msg_log = app.lock().unwrap().logs_dir().join("xelun-msg.log");
+        loop_builder.with_msg_hook(move |raw| {
             if raw.is_null() {
                 return false;
             }
@@ -305,7 +391,7 @@ fn main() {
             if let Ok(mut f) = std::fs::OpenOptions::new()
                 .create(true)
                 .append(true)
-                .open(std::env::temp_dir().join("xelun-msg.log"))
+                .open(&msg_log)
             {
                 let _ = writeln!(f, "msg=0x{:04X} w=0x{:X} l=0x{:X}", message.message, message.wParam.0, message.lParam.0);
             }
@@ -531,7 +617,7 @@ fn main() {
     if app.lock().unwrap().settings["discordPresence"].as_bool() != Some(false) {
         let text = {
             let state = app.lock().unwrap();
-            presence_text(&state, "idle")
+            presence_text(&state, &state.presence_key)
         };
         if !presence::start(&text) {
             sys::log("presence: discord not reachable, card disabled for this run");
@@ -560,6 +646,7 @@ fn main() {
                 }
                 other => {
                     sys::log(&format!("window: closing ({other:?})"));
+                    mcp::shutdown();
                     presence::stop();
                     sys::destroy_tray();
                     *control_flow = ControlFlow::Exit;
@@ -603,6 +690,7 @@ fn main() {
                 window.set_focus();
             }
             Event::UserEvent(UserEvent::Quit) => {
+                mcp::shutdown();
                 presence::stop();
                 sys::destroy_tray();
                 *control_flow = ControlFlow::Exit;
@@ -614,6 +702,7 @@ fn main() {
                 handle_ipc(&app, &webview, &proxy, &window, id, &channel, &args);
             }
             Event::UserEvent(UserEvent::Emit { channel, payload }) => {
+                mcp::publish_event(channel.as_str(), payload.clone());
                 if channel == "app:event" {
                     note_presence(&app, &payload);
                 }
@@ -646,11 +735,11 @@ enum CloseAction {
 
 fn close_action(app: &Shared) -> CloseAction {
     match app.lock().map(|state| state.settings["closeAction"].clone()) {
-        Ok(Value::String(mode)) if mode == "quit" => CloseAction::Quit,
-        // Anything unrecognised reads as the default. A hand-edited file with a typo should not be
-        // able to make the launcher unclosable, and it must not make close do nothing either.
-        // 任何无法识别的值都读成默认。手改文件写错一个词，不该让启动器关不掉，也不该让关闭什么都不做。
-        _ => CloseAction::Tray,
+        Ok(Value::String(mode)) if mode == "tray" => CloseAction::Tray,
+        // Explicit "tray" is the only opt-in to backgrounding. Missing or malformed values follow
+        // the default close behaviour and terminate the application.
+        // 只有显式 "tray" 才选择后台驻留；缺失或非法值都遵循默认，直接退出应用程序。
+        _ => CloseAction::Quit,
     }
 }
 
@@ -661,9 +750,34 @@ fn note_presence(app: &Shared, payload: &Value) {
     }
     let phase = payload["payload"]["phase"].as_str().unwrap_or("idle");
     let detail = payload["payload"]["detail"].as_str().unwrap_or("");
+    let key = presence_key(phase, detail);
     let state = app
         .lock()
-        .map(|app| presence_text(&app, presence_key(phase, detail)))
+        .map(|mut app| {
+            // Remembered before rendering: a language change re-renders this same key.
+            // 先记下来再渲染：换语言时重画的正是这个键。
+            app.presence_key = key.to_string();
+            presence_text(&app, key)
+        })
+        .unwrap_or_default();
+    presence::update(&state);
+}
+
+/// Re-render the Discord card in whatever language the settings now say.
+///
+/// <p>Called right after `appLanguage` is written. The card was rendered from a dictionary lookup
+/// at the moment the last phase event arrived, so without this it keeps the old language until the
+/// next injection — the window and the card disagreeing is exactly what "the language setting only
+/// half worked" looks like.
+///
+/// 按设置里现在的语言把状态卡重画一遍。
+///
+/// <p>在 `appLanguage` 落盘之后立刻调用。卡片是上一次阶段事件到达时查字典画出来的，不重画就会一直用
+/// 旧语言直到下次注入——窗口与卡片说的不是同一门语言，正是"语言设置只生效了一半"的样子。
+fn refresh_presence(app: &Shared) {
+    let state = app
+        .lock()
+        .map(|app| presence_text(&app, &app.presence_key))
         .unwrap_or_default();
     presence::update(&state);
 }
@@ -679,9 +793,28 @@ fn presence_key<'a>(phase: &'a str, detail: &str) -> &'a str {
     }
 }
 
+/// Resolve the app's language setting to a code that has a dictionary.
+///
+/// <p>`auto` means "whatever the default locale is", and the default locale is a property of the
+/// asset bundle (`i18n/index.json`), not a constant. Spelling `"zh-CN"` here is what made the card
+/// disagree with the window the moment the default changed.
+///
+/// 把设置里的语言解析成一个真有字典的代码。
+///
+/// <p>`auto` 的意思是"跟着默认语言走"，而默认语言是资源包（`i18n/index.json`）的属性，不是常量。
+/// 在这里写死 `"zh-CN"`，正是默认值一改卡片就跟窗口对不上的原因。
+fn resolved_language(app: &state::App) -> String {
+    if app.language != "auto" {
+        return app.language.clone();
+    }
+    state::i18n_index()["default"]
+        .as_str()
+        .unwrap_or("zh-CN")
+        .to_string()
+}
+
 fn presence_text(app: &state::App, key: &str) -> String {
-    let language = if app.language == "auto" { "zh-CN" } else { &app.language };
-    let pack = state::i18n_pack(language);
+    let pack = state::i18n_pack(&resolved_language(app));
     pack[&format!("presence.{}", key)]
         .as_str()
         .unwrap_or("Xelun Launcher")
@@ -712,6 +845,7 @@ fn handle_ipc(
                         // an icon is only removed by `NIM_DELETE`.
                         // 在进程结束前告诉外壳删掉图标，才不会留下一个幽灵托盘图标一直挂到指针偶然扫过：
                         // 图标只会被 `NIM_DELETE` 移除。
+                        mcp::shutdown();
                         presence::stop();
                         sys::destroy_tray();
                         std::process::exit(0);
@@ -764,6 +898,7 @@ fn handle_ipc(
             let relaunched = winutil::relaunch_elevated();
             reply(webview, id, &json!({ "ok": relaunched }));
             if relaunched {
+                mcp::shutdown();
                 std::process::exit(0);
             }
         }
@@ -797,6 +932,7 @@ fn handle_ipc(
             };
             let result = maintenance::uninstall(&user_data, &local, keep);
             reply(webview, id, &result);
+            mcp::shutdown();
             presence::stop();
             let _ = sys::sync_autostart(false, &sys::launch_target());
             sys::destroy_tray();
@@ -818,11 +954,11 @@ fn handle_ipc(
                 let _ = sender.send_event(UserEvent::Reply { id, payload });
             });
         }
-        // Two more HTTP channels, off the loop for the same reason: a catalogue fetch is a round
-        // trip to GitHub, and a download is a file transfer. On the event-loop thread either one
-        // freezes the window for as long as the network takes.
-        // 另外两个 HTTP 通道，同样不在事件循环上跑：取目录是一次到 GitHub 的往返，下载是一次文件传输。
-        // 放在事件循环线程上，网络花多久窗口就冻多久。
+        // Publishing a replay is an upload: it hands the whole file to a remote service and then
+        // opens the link it gets back. Off the loop for the same reason as the two below — the
+        // window must keep painting while the bytes travel.
+        // 发布回放是一次上传：把整份文件交给远端服务，再打开换回来的链接。与下面两个通道同样的理由挪出
+        // 事件循环——字节在路上时窗口得照常绘制。
         "media:share" | "media:web-viewer" => {
             let file = args.first().and_then(|v| v.as_str()).unwrap_or("").to_string();
             let sender = proxy.clone();
@@ -831,15 +967,46 @@ fn handle_ipc(
                 let _ = sender.send_event(UserEvent::Reply { id, payload });
             });
         }
-        "store:catalog" | "store:install" => {
+        // Three HTTP channels, off the loop for the same reason: a catalogue fetch is a round trip
+        // to GitHub, a download is a file transfer, and the version pass is one request per plugin.
+        // On the event-loop thread any of them freezes the window for as long as the network takes.
+        // 三个 HTTP 通道，同样不在事件循环上跑：取目录是一次到 GitHub 的往返，下载是一次文件传输，而
+        // 版本那一轮是每个插件一次请求。放在事件循环线程上，其中任何一个都会让窗口冻住网络那么久。
+        "store:catalog" | "store:install" | "store:versions" => {
             let channel = channel.to_string();
             let url = args.first().and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let links: Vec<String> = args
+                .first()
+                .and_then(|v| v.as_array())
+                .map(|list| {
+                    list.iter()
+                        .filter_map(|entry| entry.as_str().map(|text| text.to_string()))
+                        .collect()
+                })
+                .unwrap_or_default();
+            // Opening the store asks for the cloud's state now, not the state this process happened
+            // to remember. The page passes `fresh` on every open and on "refresh"; a repaint inside
+            // the same visit passes nothing and reuses the answers it already has.
+            // 打开商店要的是云端此刻的状态，不是这个进程碰巧记住的状态。页面在每次打开和"刷新"时传
+            // `fresh`；同一次访问里的重绘不传，复用它已经拿到的答案。
+            let fresh = args.get(1).and_then(|v| v.as_bool()).unwrap_or(false);
             let sender = proxy.clone();
+            let emitter = proxy.clone();
             std::thread::spawn(move || {
-                let payload = if channel == "store:catalog" {
-                    store::catalog()
-                } else {
-                    store::install(&url)
+                // Install is the only store call that streams: it reports bytes so the card can put a
+                // progress bar where its button was. The catalogue and the version pass answer once.
+                // 安装是商店里唯一一次流式传输：它报字节数，好让卡片把按钮的位置换成进度条。目录和
+                // 版本那一轮都只应答一次。
+                let emit = |received: u64, total: u64| {
+                    let _ = emitter.send_event(UserEvent::Emit {
+                        channel: "store:progress".into(),
+                        payload: json!({ "received": received, "total": total }),
+                    });
+                };
+                let payload = match channel.as_str() {
+                    "store:catalog" => store::catalog(),
+                    "store:versions" => store::versions(&links, fresh),
+                    _ => store::install(&url, &emit),
                 };
                 let _ = sender.send_event(UserEvent::Reply { id, payload });
             });
@@ -876,6 +1043,7 @@ fn handle_ipc(
                 let _ = sender.send_event(UserEvent::Reply { id, payload: result });
                 if started {
                     presence::stop();
+                    mcp::shutdown();
                     std::thread::sleep(std::time::Duration::from_millis(500));
                     std::process::exit(0);
                 }
@@ -910,18 +1078,42 @@ fn handle_ipc(
                     });
                 });
                 let ok = result["accepted"].as_bool() == Some(true);
+                // The failure carries enough for the page to say something useful: the error code
+                // picks the sentence, and `plugins` fills in which plugin is stuck so the player
+                // knows what to close. A bare code would only grey the button out.
+                // 失败里带够页面能说人话的信息：错误码决定用哪一句，`plugins` 补上卡住的是哪个插件，
+                // 玩家才知道该关什么。只给一个码，页面上就只是按钮变灰。
+                let failed = json!({
+                    "phase": "failed",
+                    "detail": result["error"],
+                    "plugins": result["plugins"].clone()
+                });
                 let _ = probe.send_event(UserEvent::Emit {
                     channel: "app:event".into(),
                     payload: json!({
                         "kind": "phase",
                         "payload": if ok { json!({ "phase": "attached", "detail": "agent-loaded" }) }
-                                  else { json!({ "phase": "failed", "detail": result["error"] }) }
+                                  else { failed }
                     }),
                 });
             });
         }
         other => {
             let payload = ipc::dispatch(app, other, args);
+            if matches!(
+                other,
+                "settings:write-app"
+                    | "settings:write-mod"
+                    | "plugin:set-enabled"
+                    | "plugin:config-write"
+                    | "plugin:import"
+                    | "plugin:remove"
+            ) {
+                mcp::publish_event(
+                    "launcher.ipc.changed",
+                    json!({ "channel": other, "args": args, "result": payload }),
+                );
+            }
             reply(webview, id, &payload);
         }
     }
@@ -1226,21 +1418,13 @@ fn set_window_glass(window: &tao::window::Window, surface: (u8, u8, u8, u8), gla
 
     // Undocumented, so it has to be declared by hand; `user32` exports it on every Windows 10+.
     // 没有文档，只能自己声明；Windows 10 以上的 `user32` 都导出它。
-    // Looked up at run time: MSVC's `user32.lib` has no import for this undocumented export (only
-    // MinGW's `libuser32.a` does), so a static declaration links with one toolchain and not the other.
-    // 运行时查找：MSVC 的 `user32.lib` 没有这个未公开导出的导入项（只有 MinGW 的 `libuser32.a` 有），
-    // 静态声明只能在其中一条工具链上链接成功。
-    type SetWca = unsafe extern "system" fn(isize, *mut WindowCompositionAttributeData) -> i32;
-    #[allow(non_snake_case)]
-    let SetWindowCompositionAttribute: SetWca = unsafe {
-        use windows::core::{s, w};
-        use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
-        let Ok(user32) = GetModuleHandleW(w!("user32.dll")) else { return };
-        match GetProcAddress(user32, s!("SetWindowCompositionAttribute")) {
-            Some(function) => std::mem::transmute::<_, SetWca>(function),
-            None => return,
-        }
-    };
+    #[link(name = "user32")]
+    extern "system" {
+        fn SetWindowCompositionAttribute(
+            hwnd: isize,
+            data: *mut WindowCompositionAttributeData,
+        ) -> i32;
+    }
 
     let hwnd = HWND(window.hwnd() as *mut std::ffi::c_void);
     unsafe {

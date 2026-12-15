@@ -94,7 +94,32 @@ pub fn reset(local: &Path) -> u64 {
 }
 
 pub fn spawn(local: PathBuf, proxy: EventLoopProxy<UserEvent>, start: u64) {
-    let path = local.join("agent.log");
+    let scan_local = local.clone();
+    let scan_proxy = proxy.clone();
+    std::thread::spawn(move || {
+        let mut known = std::collections::HashSet::<PathBuf>::new();
+        loop {
+            if let Ok(plugins) = std::fs::read_dir(scan_local.join("plugin")) {
+                for plugin in plugins.flatten() {
+                    let id = plugin.file_name().to_string_lossy().to_string();
+                    let path = plugin.path().join("logs").join("plugin.log");
+                    if path.is_file() && known.insert(path.clone()) {
+                        spawn_file(path, scan_proxy.clone(), 0, Some(id));
+                    }
+                }
+            }
+            std::thread::sleep(Duration::from_secs(1));
+        }
+    });
+    spawn_file(local.join("agent.log"), proxy, start, None);
+}
+
+fn spawn_file(
+    path: PathBuf,
+    proxy: EventLoopProxy<UserEvent>,
+    start: u64,
+    owner: Option<String>,
+) {
     std::thread::spawn(move || {
         let mut offset = start;
         let mut pending: Vec<u8> = Vec::new();
@@ -133,7 +158,7 @@ pub fn spawn(local: PathBuf, proxy: EventLoopProxy<UserEvent>, start: u64) {
                 seeded = true;
                 if let Some(lines) = read_tail(&path, SEED_LINES) {
                     if !lines.is_empty() {
-                        emit(&proxy, &lines);
+                        emit(&proxy, &lines, owner.as_deref());
                     }
                 }
                 offset = length;
@@ -179,7 +204,7 @@ pub fn spawn(local: PathBuf, proxy: EventLoopProxy<UserEvent>, start: u64) {
                 }
             }
             if !batch.is_empty() {
-                emit(&proxy, &batch);
+                emit(&proxy, &batch, owner.as_deref());
             }
             // A partial line stays in `pending` until its newline arrives.
             // 半行留在 `pending` 里，等它的换行符到了再处理。
@@ -187,7 +212,14 @@ pub fn spawn(local: PathBuf, proxy: EventLoopProxy<UserEvent>, start: u64) {
     });
 }
 
-fn emit(proxy: &EventLoopProxy<UserEvent>, lines: &[String]) {
+fn emit(proxy: &EventLoopProxy<UserEvent>, lines: &[String], owner: Option<&str>) {
+    let lines: Vec<String> = lines
+        .iter()
+        .map(|line| match owner {
+            Some(id) => format!("[{id}] {line}"),
+            None => line.clone(),
+        })
+        .collect();
     let _ = proxy.send_event(UserEvent::Emit {
         channel: "app:event".into(),
         payload: json!({ "kind": "output-batch", "payload": { "stream": "agent", "lines": lines } }),

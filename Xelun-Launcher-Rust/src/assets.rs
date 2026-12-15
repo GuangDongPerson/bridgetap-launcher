@@ -48,3 +48,59 @@ pub fn mime_for(path: &str) -> &'static str {
         _ => "application/octet-stream",
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::path::{Path, PathBuf};
+
+    fn js_files(dir: &Path, out: &mut Vec<PathBuf>) {
+        for entry in fs::read_dir(dir).unwrap().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                js_files(&path, out);
+            } else if path.extension().and_then(|value| value.to_str()) == Some("js") {
+                out.push(path);
+            }
+        }
+    }
+
+    #[test]
+    fn every_switch_is_built_by_the_shared_control() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/renderer/scripts");
+        let mut files = Vec::new();
+        js_files(&root, &mut files);
+        let mut owners = Vec::new();
+        for file in files {
+            let text = fs::read_to_string(&file).unwrap();
+            if text.contains("switch__knob")
+                || text.contains("setAttribute('role', 'switch')")
+                || text.contains("setAttribute(\"role\", \"switch\")")
+            {
+                owners.push(
+                    file.strip_prefix(&root)
+                        .unwrap()
+                        .to_string_lossy()
+                        .replace('\\', "/"),
+                );
+            }
+        }
+        owners.sort();
+        assert_eq!(owners, vec!["ui/switch-control.js"]);
+
+        for consumer in ["ui/settings-view.js", "ui/plugins-view.js", "ui/onboarding.js"] {
+            let text = fs::read_to_string(root.join(consumer)).unwrap();
+            assert!(
+                text.contains("createSwitchControl"),
+                "{consumer} bypasses the shared switch component"
+            );
+        }
+        let css = fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/renderer/styles/components.css"),
+        )
+        .unwrap();
+        assert!(css.contains(".switch__knob"));
+        assert!(css.contains("transform 300ms"));
+        assert!(css.contains(".switch[aria-checked=\"true\"] .switch__knob"));
+    }
+}

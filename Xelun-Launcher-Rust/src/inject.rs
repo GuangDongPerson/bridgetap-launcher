@@ -19,13 +19,126 @@ use std::os::windows::process::CommandExt;
 use std::process::{Command, Stdio};
 
 use serde_json::{json, Value};
+use windows::core::PWSTR;
 use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, MAX_PATH};
 use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
 };
-use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible,
+use windows::Win32::System::Threading::{
+    OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
 };
+use windows::Win32::UI::WindowsAndMessaging::{
+    EnumWindows, GetForegroundWindow, GetWindowTextLengthW, GetWindowTextW,
+    GetWindowThreadProcessId, IsWindowVisible,
+};
+
+/// A foreground window that has been confirmed as a supported game client.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ForegroundClient {
+    pub pid: u32,
+    pub client: &'static str,
+    pub title: String,
+    pub process: String,
+}
+
+/// Structured foreground-gate refusal. The MCP layer maps this to `isError: true`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ForegroundError {
+    pub code: &'static str,
+    pub message: &'static str,
+    pub foreground: Value,
+}
+
+/// Inspect the current foreground window and require that it belongs to a Java process whose title
+/// identifies Badlion Client or Lunar Client. This is the single gate used before MCP injection and
+/// post-injection game requests.
+pub fn foreground_client() -> Result<ForegroundClient, ForegroundError> {
+    unsafe {
+        let window = GetForegroundWindow();
+        if window == HWND::default() {
+            return Err(not_foreground(json!(null)));
+        }
+        let mut pid = 0u32;
+        if GetWindowThreadProcessId(window, Some(&mut pid)) == 0 || pid == 0 {
+            return Err(not_foreground(json!(null)));
+        }
+        let title = window_title(window);
+        let process = process_path(pid);
+        classify_foreground(pid, &title, &process)
+    }
+}
+
+/// Pure classification step kept separate so the foreground gate can be unit-tested without a
+/// desktop session. Both supported clients run in `java.exe` / `javaw.exe`; the window title carries
+/// the client identity, matching `inject::scan`.
+pub fn classify_foreground(pid: u32, title: &str, process: &str) -> Result<ForegroundClient, ForegroundError> {
+    let exe = process
+        .rsplit(['\\', '/'])
+        .next()
+        .unwrap_or(process)
+        .to_ascii_lowercase();
+    let is_java = exe == "javaw.exe" || exe == "java.exe";
+    let lower = title.to_lowercase();
+    let client = if lower.contains("lunar") {
+        Some("Lunar")
+    } else if lower.contains("badlion") || lower.contains("blc") {
+        Some("Badlion")
+    } else {
+        None
+    };
+    match (is_java, client) {
+        (true, Some(client)) => Ok(ForegroundClient {
+            pid,
+            client,
+            title: title.to_string(),
+            process: exe,
+        }),
+        _ => Err(not_foreground(json!({
+            "pid": pid,
+            "title": title,
+            "process": exe,
+            "supportedProcess": is_java
+        }))),
+    }
+}
+
+fn not_foreground(foreground: Value) -> ForegroundError {
+    ForegroundError {
+        code: "game-client-not-running",
+        message: "Game client is not running",
+        foreground,
+    }
+}
+
+unsafe fn window_title(window: HWND) -> String {
+    let length = GetWindowTextLengthW(window);
+    if length <= 0 {
+        return String::new();
+    }
+    let mut buffer = [0u16; MAX_PATH as usize];
+    let copied = GetWindowTextW(window, &mut buffer);
+    String::from_utf16_lossy(&buffer[..copied.max(0) as usize])
+}
+
+unsafe fn process_path(pid: u32) -> String {
+    let Ok(process) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
+        return String::new();
+    };
+    let mut buffer = [0u16; 1024];
+    let mut length = buffer.len() as u32;
+    let queried = QueryFullProcessImageNameW(
+        process,
+        PROCESS_NAME_WIN32,
+        PWSTR(buffer.as_mut_ptr()),
+        &mut length,
+    );
+    let _ = CloseHandle(process);
+    if queried.is_ok() && length > 0 {
+        String::from_utf16_lossy(&buffer[..length as usize])
+    } else {
+        String::new()
+    }
+}
 
 /// One candidate client.
 pub fn scan() -> Vec<Value> {
@@ -157,13 +270,40 @@ pub fn injector_path(exe_dir: &Path) -> PathBuf {
 /// 直接拉起 `inject.exe --pid` 并读它的输出。代价写在 `docs/RUST-REWRITE.md` 里——界面上的服务状态
 /// 显示"未运行"。
 pub fn inject(pid: u32, exe_dir: &Path, mut on_line: impl FnMut(&str, &str)) -> Value {
+    if !crate::plugins::has_injectable() {
+        return json!({
+            "accepted": false,
+            "error": "no-enabled-plugins",
+            "detail": "No enabled, non-broken runtime=agent plugin is installed"
+        });
+    }
+    // Re-seed before attaching, not only at start-up: the game may have been running when the
+    // launcher opened, which is exactly when a stuck old jar is discovered. Doing it here means the
+    // refusal lands on the click that caused it, with the plugin named, instead of the player
+    // getting an agent from two versions ago and wondering why nothing new works.
+    // 在挂接之前重新播种，而不是只在启动时做一次：启动器打开时游戏可能已经在跑，而那正是发现旧 jar
+    // 卡住的时候。放在这里，拒绝会落在引发它的那次点击上、并且点名是哪个插件，而不是让玩家拿到两个
+    // 版本之前的 agent、还在猜为什么新功能都不生效。
     let update = crate::builtin::seed(exe_dir);
-    if let Some(failed) = update["failed"].as_array().filter(|entries| !entries.is_empty()) {
-        let detail = failed.iter().filter_map(|entry| entry["error"].as_str()).collect::<Vec<_>>().join("\n");
+    let failed: Vec<Value> = update["failed"]
+        .as_array()
+        .map(|entries| entries.clone())
+        .unwrap_or_default();
+    if !failed.is_empty() {
+        let detail = failed
+            .iter()
+            .filter_map(|entry| entry["error"].as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
         on_line("stderr", &detail);
+        let plugins: Vec<String> = failed
+            .iter()
+            .filter_map(|entry| entry["id"].as_str().map(str::to_string))
+            .collect();
         return json!({
             "accepted": false,
             "error": "plugin-update-failed",
+            "plugins": plugins,
             "detail": detail
         });
     }
@@ -228,4 +368,32 @@ pub fn tail_log(local: &Path, count: usize) -> Vec<Value> {
             json!({ "time": "", "stream": "agent", "line": line })
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn foreground_gate_accepts_lunar_and_badlion_java_windows() {
+        let lunar = classify_foreground(42, "Minecraft 1.8.9 - Lunar Client", r"C:\jre\bin\javaw.exe")
+            .expect("Lunar foreground");
+        assert_eq!(lunar.client, "Lunar");
+        assert_eq!(lunar.pid, 42);
+        let badlion = classify_foreground(77, "Badlion Client - Minecraft 1.8.9", "java.exe")
+            .expect("Badlion foreground");
+        assert_eq!(badlion.client, "Badlion");
+    }
+
+    #[test]
+    fn foreground_gate_refuses_non_game_or_non_java_windows_with_exact_message() {
+        let other = classify_foreground(9, "Visual Studio Code", r"C:\Code.exe")
+            .expect_err("editor must not pass");
+        assert_eq!(other.code, "game-client-not-running");
+        assert_eq!(other.message, "Game client is not running");
+
+        let fake = classify_foreground(10, "Lunar Client Launcher", r"C:\LunarLauncher.exe")
+            .expect_err("non-java process must not pass");
+        assert_eq!(fake.message, "Game client is not running");
+    }
 }

@@ -1,138 +1,38 @@
-# ---------------------------------------------------------------------------
-# Xelun — ignore rules (English version)
-# The complete Chinese version follows below, after two blank lines.
-# ---------------------------------------------------------------------------
+# Rust / Cargo
+target/
+**/target/
+Cargo.lock.tmp
 
-# Runtime dependencies
-node_modules/
+# Gradle / Java
+.gradle/
+**/.gradle/
+**/build/
+*.class
 
-# Electron build output, installers and intermediate packages
-Xelun-Launcher/dist/
-Xelun-Launcher/dist-test/
-Xelun-Launcher/release/
+# Python and local build output
+__pycache__/
+*.py[cod]
 dist/
-release/
-
-# Gradle / Java build output.
-# Xelun-Launcher/build/ is NOT ignored on purpose: it holds icon.ico and
-# icon.png, which electron-builder needs at packaging time.
-BridgeTap-Compat/build/
-BridgeTap-Compat/*/build/
-BridgeTap-Compat/.gradle/
-
-# Binaries that native/pack.sh rebuilds from source
-BridgeTap-Compat/dist/
-BridgeTap-Compat/native/agent.jar
-BridgeTap-Compat/native/hud.jar
-BridgeTap-Compat/native/payload.dll
-Xelun-Launcher/vendor/launcher/Xelun.exe
-
-# Local toolchain, version snapshots and unpacked archives (machine specific)
-.tools/
-snapshots/
-.pack/
-
-# Source archives and history bundles produced while preparing a release
+**/dist/
 Xelun-Source-*.zip
 Xelun-Source-*.manifest.txt
-compat-history.bundle
 
-# Development screenshots (125 files, ~17 MB). Only the ones actually
-# referenced by the documentation are kept.
-Xelun-Launcher/docs/*.png
-!Xelun-Launcher/docs/color-light.png
-!Xelun-Launcher/docs/color-open.png
-!Xelun-Launcher/docs/icon-preview.png
-!Xelun-Launcher/docs/shot-devices.png
-!Xelun-Launcher/docs/theme-dark.png
-!Xelun-Launcher/docs/theme-light.png
-
-# Logs, OS metadata and editor files
-*.log
-.DS_Store
-Thumbs.db
-desktop.ini
+# Local toolchains, editor state and release scratch space
+.tools/
+.pack/
+.workbuddy/
 .idea/
 *.iml
 *.tmp
 
-# Agent workspace metadata — local working notes, not part of the project
-.workbuddy/
-
-# MiSans shards are fetched by scripts/fetch-fonts.js; the licence forbids
-# redistributing them, so they must never enter the repository.
-Xelun-Launcher/src/renderer/assets/fonts/misans/
-
-# Python bytecode
-__pycache__/
-*.pyc
-
-# ---------------------------------------------------------------------------
-# Xelun 启动器 —— 忽略规则（中文版）
-# 以上为完整英文版，此处为完整中文版，两者规则一致。
-# ---------------------------------------------------------------------------
-
-# 运行时依赖
-node_modules/
-
-# Electron 构建产物、安装包与中间文件
-Xelun-Launcher/dist/
-Xelun-Launcher/dist-test/
-Xelun-Launcher/release/
-dist/
-release/
-
-# Gradle / Java 构建产物。
-# Xelun-Launcher/build/ 故意不忽略：里面是 electron-builder 打包要用的
-# icon.ico 与 icon.png。
-BridgeTap-Compat/build/
-BridgeTap-Compat/*/build/
-BridgeTap-Compat/.gradle/
-
-# 由 native/pack.sh 从源码重新构建的二进制
-BridgeTap-Compat/dist/
-BridgeTap-Compat/native/agent.jar
-BridgeTap-Compat/native/hud.jar
-BridgeTap-Compat/native/payload.dll
-Xelun-Launcher/vendor/launcher/Xelun.exe
-
-# 本机工具链、版本快照与解压出来的旧包（与具体机器绑定）
-.tools/
-snapshots/
-.pack/
-
-# 出包流程产生的源码包与历史备份
-Xelun-Source-*.zip
-Xelun-Source-*.manifest.txt
-compat-history.bundle
-
-# 开发截图（125 张，约 17 MB）。只保留文档里真正引用到的那几张。
-Xelun-Launcher/docs/*.png
-!Xelun-Launcher/docs/color-light.png
-!Xelun-Launcher/docs/color-open.png
-!Xelun-Launcher/docs/icon-preview.png
-!Xelun-Launcher/docs/shot-devices.png
-!Xelun-Launcher/docs/theme-dark.png
-!Xelun-Launcher/docs/theme-light.png
-
-# 日志、系统元数据与编辑器文件
+# Logs and OS metadata
 *.log
 .DS_Store
 Thumbs.db
 desktop.ini
-.idea/
-*.iml
-*.tmp
 
-# MiSans 分片由 scripts/fetch-fonts.js 取回；许可协议禁止再分发，不能进仓库。
-Xelun-Launcher/src/renderer/assets/fonts/misans/
+# MiSans font shards cannot be redistributed by the font licence.
+**/assets/renderer/assets/fonts/misans/
 
-# Python 字节码
-__pycache__/
-*.pyc
-
-# 工作区元数据 —— 本地开发笔记，不属于项目内容
-.workbuddy/
-
-# Replays plugin build output (the jar is copied into Xelun-Launcher-Rust/vendor/launcher)
-plugins/bridgetap-replays/build/
+# Generated runtime dependency folders
+node_modules/

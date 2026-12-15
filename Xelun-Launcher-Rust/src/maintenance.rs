@@ -43,6 +43,65 @@ fn desktop() -> PathBuf {
     }
 }
 
+/// Collect the files of `dir` into `(name-in-archive, path)` pairs, skipping archives.
+/// 把 `dir` 里的文件收成 `(包内名, 路径)` 对，跳过压缩包。
+fn collect_files(dir: &Path, prefix: &str, out: &mut Vec<(String, PathBuf)>) {
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let name = match path.file_name().and_then(|n| n.to_str()) {
+            Some(name) => name.to_string(),
+            None => continue,
+        };
+        // Skip the archive itself and anything the launcher is still writing to.
+        // 跳过压缩包自己，以及启动器可能还在写的文件。
+        if name.ends_with(".zip") {
+            continue;
+        }
+        out.push((format!("{}{}", prefix, name), path));
+    }
+}
+
+/// Collect a directory tree while retaining its relative path inside the archive.
+/// 递归收集目录，并在压缩包里保留它的相对路径。
+fn collect_tree(dir: &Path, prefix: &str, out: &mut Vec<(String, PathBuf)>) {
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        let name = match path.file_name().and_then(|n| n.to_str()) {
+            Some(name) => name,
+            None => continue,
+        };
+        if entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false) {
+            collect_tree(&path, &format!("{}{}/", prefix, name), out);
+        } else if path.is_file() && !name.ends_with(".zip") {
+            out.push((format!("{}{}", prefix, name), path));
+        }
+    }
+}
+
+/// Plugin diagnostics stay in each plugin's own `logs/`; include them without flattening them into
+/// the shared runtime logs.
+/// 插件诊断留在各自的 `logs/`；导出时收进来，但不与共享运行日志摊在同一层。
+fn collect_plugin_logs(local: &Path, out: &mut Vec<(String, PathBuf)>) {
+    let root = local.join("plugin");
+    for entry in std::fs::read_dir(root).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if !entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false) {
+            continue;
+        }
+        let Some(id) = path.file_name().and_then(|name| name.to_str()) else {
+            continue;
+        };
+        collect_tree(
+            &path.join("logs"),
+            &format!("plugin/{}/logs/", id),
+            out,
+        );
+    }
+}
+
 /// Zip the log directory into `Desktop\Xelun-Logs-<stamp>.zip`.
 /// 把日志目录压到 `桌面\Xelun-Logs-<时间戳>.zip`。
 pub fn export_logs(local: &Path) -> Value {
@@ -60,20 +119,16 @@ pub fn export_logs(local: &Path) -> Value {
         .compression_method(zip::CompressionMethod::Deflated);
 
     let mut count = 0;
-    for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
-        let path = entry.path();
-        if !path.is_file() {
-            continue;
-        }
-        let name = match path.file_name().and_then(|n| n.to_str()) {
-            Some(name) => name.to_string(),
-            None => continue,
-        };
-        // Skip the archive itself and anything the launcher is still writing to.
-        // 跳过压缩包自己，以及启动器可能还在写的文件。
-        if name.ends_with(".zip") {
-            continue;
-        }
+    // The top level holds `agent.log` and its rotation; `logs/` holds the shared runtime logs; each
+    // plugin's own `logs/` is included under its plugin id. Keeping those prefixes prevents the
+    // three owners from flattening into one pile.
+    // 顶层放着 `agent.log` 和它的轮转；`logs/` 放着共享运行日志；各插件自己的 `logs/` 按插件 id
+    // 收进包里。保留这些前缀，免得三处日志摊成一堆。
+    let mut sources: Vec<(String, PathBuf)> = Vec::new();
+    collect_files(&dir, "", &mut sources);
+    collect_tree(&dir.join("logs"), "logs/", &mut sources);
+    collect_plugin_logs(&dir, &mut sources);
+    for (name, path) in sources {
         let Ok(mut source) = std::fs::File::open(&path) else { continue };
         if zip.start_file(name, options).is_err() {
             continue;
@@ -209,6 +264,25 @@ pub fn spawn_cleanup(local: &Path, user_data: Option<&Path>) -> bool {
     command.current_dir(std::env::temp_dir());
     // DETACHED_PROCESS: no console, no window, and it must outlive the parent.
     command.creation_flags(0x0000_0008 | 0x0800_0000);
+
+    // Elevate. Plugins ship their own executables (Limoo Player is one), and those run at whatever
+    // integrity their manifest asks for — often higher than the launcher's `asInvoker`. A running
+    // image cannot be deleted, and Windows reports that as `ACCESS_DENIED` (5), not "file in use"
+    // (32), which is why the old helper burned all 720 retries on the same error and left 879 files
+    // behind. An unelevated helper can neither terminate such a process nor schedule the leftovers
+    // for reboot.
+    //
+    // 提权。插件会带自己的可执行文件（Limoo Player 就是），它们按自己的 manifest 运行，完整性级别
+    // 常常高于启动器的 `asInvoker`。运行中的映像删不掉，而 Windows 报的是"拒绝访问"（5）而不是
+    // "文件被占用"（32）——旧助手正是把 720 次重试全耗在同一个错误上，留下 879 个文件。
+    // 未提权的助手既杀不掉这种进程，也没法把残留登记成重启删除。
+    if spawn_elevated(&helper, local, user_data) {
+        return true;
+    }
+
+    // Fall back to the unelevated path: it still clears everything that is not held by a
+    // higher-integrity process.
+    // 退回未提权路径：仍然能清掉所有没被更高完整性进程占住的东西。
     match command.spawn() {
         Ok(_) => true,
         Err(_) => {
@@ -216,6 +290,42 @@ pub fn spawn_cleanup(local: &Path, user_data: Option<&Path>) -> bool {
             false
         }
     }
+}
+
+/// Start the cleanup helper elevated through `ShellExecuteExW` + `runas`.
+///
+/// <p>Returns false when the user declines the UAC prompt or the shell refuses, in which case the
+/// caller falls back to an ordinary spawn. The helper takes no visible window either way.
+///
+/// 通过 `ShellExecuteExW` + `runas` 以管理员身份启动清理助手。
+///
+/// <p>用户拒绝 UAC 或被外壳拒绝时返回 false，调用方会退回普通启动。两种情况下助手都不显示窗口。
+fn spawn_elevated(helper: &Path, local: &Path, user_data: Option<&Path>) -> bool {
+    use windows::core::{HSTRING, PCWSTR};
+    use windows::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
+
+    let params = match user_data {
+        Some(path) => format!("--cleanup-tree {} \"{}\" \"{}\"", std::process::id(), local.display(), path.display()),
+        None => format!("--cleanup-tree {} \"{}\" -", std::process::id(), local.display()),
+    };
+
+    let verb = HSTRING::from("runas");
+    let file = HSTRING::from(helper.as_os_str());
+    let args = HSTRING::from(params.as_str());
+    let dir = HSTRING::from(std::env::temp_dir().as_os_str());
+
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_NOCLOSEPROCESS,
+        lpVerb: PCWSTR(verb.as_ptr()),
+        lpFile: PCWSTR(file.as_ptr()),
+        lpParameters: PCWSTR(args.as_ptr()),
+        lpDirectory: PCWSTR(dir.as_ptr()),
+        nShow: 0, // SW_HIDE
+        ..Default::default()
+    };
+
+    unsafe { ShellExecuteExW(&mut info) }.is_ok()
 }
 
 /// Entry point for the helper: returns true when this process *is* the helper.
@@ -246,7 +356,28 @@ pub fn run_cleanup_helper_if_requested() -> bool {
     // 再等一拍：浏览器进程没了，但它的渲染/GPU 子进程可能还占着配置目录一小会儿。
     std::thread::sleep(std::time::Duration::from_millis(500));
 
-    let mut report = format!("helper pid {} for parent {}\n", std::process::id(), parent);
+    // Anything still running from inside the tree blocks deletion; plugin executables are the usual
+    // suspects and nothing else knows to stop them.
+    // 还在这棵树里跑着的进程会挡住删除；插件自带的 exe 是最常见的那一类，而没有任何东西会去停它们。
+    for target in &targets {
+        end_processes_under(target);
+    }
+    std::thread::sleep(std::time::Duration::from_millis(400));
+
+    // An unelevated helper cannot terminate a higher-integrity process and cannot write
+    // `PendingFileRenameOperations`, so grinding through 720 retries only proves it. Give it a short
+    // budget and report early instead of looking hung for three minutes.
+    // 未提权的助手既杀不掉更高完整性的进程，也写不了 `PendingFileRenameOperations`，跑满 720 次重试
+    // 只能证明这一点。给它一个短预算并尽早报告，而不是看起来卡了三分钟。
+    let elevated = is_elevated();
+    let budget: u32 = if elevated { 720 } else { 24 };
+
+    let mut report = format!(
+        "helper pid {} for parent {} (elevated: {})\n",
+        std::process::id(),
+        parent,
+        elevated
+    );
     for target in &targets {
         let mut attempts = 0;
         let mut last_error = String::new();
@@ -255,7 +386,7 @@ pub fn run_cleanup_helper_if_requested() -> bool {
         // that looks exactly like the bug this helper exists to fix.
         // 四分之一秒一次、共三分钟。慢吞吞的杀软、卡住的 WebView2 子进程、被扫描占着的某个文件——都会在
         // 这个窗口里结束；提前放弃只会留下一个删了一半的应用，看起来与这个助手要修的 bug 一模一样。
-        while target.exists() && attempts < 720 {
+        while target.exists() && attempts < budget {
             match remove_tree(target) {
                 Ok(_) => {}
                 Err(error) => last_error = error.to_string(),
@@ -263,17 +394,41 @@ pub fn run_cleanup_helper_if_requested() -> bool {
             if !target.exists() {
                 break;
             }
+            // Every few seconds, re-scan: a plugin process can be started again while we delete.
+            // 每隔几秒重扫一次：我们删的过程中，插件进程可能又被拉起来。
+            if attempts % 8 == 0 {
+                end_processes_under(target);
+            }
             attempts += 1;
             std::thread::sleep(std::time::Duration::from_millis(250));
         }
+        let status = if !target.exists() {
+            "removed"
+        } else if schedule_delete_on_reboot(target) {
+            // Still held, but now it will be gone after a restart instead of staying forever.
+            // 仍被占着，但已经登记成重启删除，而不是永久留着。
+            "SCHEDULED FOR REBOOT"
+        } else {
+            // Even the registry write needs administrator rights, so this is the last resort.
+            // 连写注册表都需要管理员权限，这是最后一档。
+            "FAILED"
+        };
         report.push_str(&format!(
             "{} -> {} (attempts {}, last error: {})\n",
             target.display(),
-            if target.exists() { "FAILED" } else { "removed" },
+            status,
             attempts,
             if last_error.is_empty() { "none" } else { &last_error }
         ));
     }
+    // Stays in `%TEMP%`, and that is deliberate. This runs in the help of a **separate process** that
+    // was handed the paths to delete and nothing else: it has no logs folder to write to, and its
+    // whole job is to delete the tree that folder lives in. Pointing this at the new directory would
+    // mean either passing it another argument for a file nobody reads, or writing into a folder that
+    // the same process is about to remove.
+    // 仍然写在 `%TEMP%`，这是有意的。这段代码跑在一个**独立进程**里，它只拿到要删的路径：它没有可写的
+    // 日志目录，而它的全部工作就是删掉那个目录所在的树。把它指到新目录，要么得多传一个"没人读的文件"的
+    // 参数，要么往一个同一进程马上就要删掉的目录里写。
     let _ = std::fs::write(std::env::temp_dir().join("xelun-cleanup.log"), report);
     true
 }
@@ -324,6 +479,138 @@ fn clear_readonly(path: &Path) -> std::io::Result<()> {
         std::fs::set_permissions(path, permissions)?;
     }
     Ok(())
+}
+
+/// Whether this process holds an elevated token.
+///
+/// <p>Same check Explorer uses: `TokenElevation` on the current process token. It decides the retry
+/// budget and what the report claims, nothing else.
+///
+/// 本进程是否持有提权令牌。
+///
+/// <p>资源管理器用的是同一个检查：取当前进程令牌的 `TokenElevation`。它只决定重试预算与报告口径。
+fn is_elevated() -> bool {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::Security::{
+        GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY,
+    };
+    use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+
+    let mut token = Default::default();
+    if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) }.is_err() {
+        return false;
+    }
+    let mut elevation = TOKEN_ELEVATION::default();
+    let mut size = 0u32;
+    let ok = unsafe {
+        GetTokenInformation(
+            token,
+            TokenElevation,
+            Some(&mut elevation as *mut _ as *mut _),
+            std::mem::size_of::<TOKEN_ELEVATION>() as u32,
+            &mut size,
+        )
+    }
+    .is_ok();
+    let _ = unsafe { CloseHandle(token) };
+    ok && elevation.TokenIsElevated != 0
+}
+
+/// Terminate every process whose image lives under `root`.
+///
+/// <p>Best effort by design: a higher-integrity process refuses `PROCESS_TERMINATE`, and that is not
+/// an error worth reporting — `schedule_delete_on_reboot` covers what is left. The point is that the
+/// common case (a plugin's own executable running from `plugin\<id>`) is resolved immediately
+/// instead of costing three minutes of retries.
+///
+/// 结束所有映像位于 `root` 下面的进程。
+///
+/// <p>故意做成尽力而为：更高完整性的进程会拒绝 `PROCESS_TERMINATE`，这不算值得上报的错误——
+/// 剩下的交给 `schedule_delete_on_reboot`。重点在于常见情况（插件自己的 exe 从 `plugin\<id>`
+/// 里跑着）能立刻解决，而不是耗掉三分钟重试。
+fn end_processes_under(root: &Path) {
+    use windows::core::PWSTR;
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
+    };
+    use windows::Win32::System::Threading::{
+        OpenProcess, QueryFullProcessImageNameW, TerminateProcess, PROCESS_NAME_WIN32,
+        PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE,
+    };
+
+    let Ok(snapshot) = (unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }) else {
+        return;
+    };
+
+    let mut entry = PROCESSENTRY32W {
+        dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+        ..Default::default()
+    };
+    let mut walking = unsafe { Process32FirstW(snapshot, &mut entry) }.is_ok();
+    let self_pid = std::process::id();
+
+    while walking {
+        let pid = entry.th32ProcessID;
+        if pid != 0 && pid != self_pid {
+            if let Ok(process) = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) } {
+                let mut buffer = [0u16; 1024];
+                let mut length = buffer.len() as u32;
+                let queried = unsafe {
+                    QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, PWSTR(buffer.as_mut_ptr()), &mut length)
+                };
+                if queried.is_ok() && length > 0 {
+                    let image = String::from_utf16_lossy(&buffer[..length as usize]);
+                    if path_is_under(&image, root) {
+                        if let Ok(killer) = unsafe { OpenProcess(PROCESS_TERMINATE, false, pid) } {
+                            // A process that refuses is fine; it is handled downstream.
+                            // 拒绝被杀的进程也没关系，下游有兜底。
+                            let _ = unsafe { TerminateProcess(killer, 1) };
+                            let _ = unsafe { CloseHandle(killer) };
+                        }
+                    }
+                }
+                let _ = unsafe { CloseHandle(process) };
+            }
+        }
+        walking = unsafe { Process32NextW(snapshot, &mut entry) }.is_ok();
+    }
+    let _ = unsafe { CloseHandle(snapshot) };
+}
+
+/// Case-insensitive prefix test, with a separator on the boundary.
+///
+/// <p>`C:\a\Xelun` must not match `C:\a\Xelun2\app.exe`, so the compared prefix carries its own
+/// trailing separator.
+///
+/// 不区分大小写的前缀判断，边界上带分隔符。
+///
+/// <p>`C:\a\Xelun` 不能匹配 `C:\a\Xelun2\app.exe`，所以比较用的前缀自带一个尾分隔符。
+fn path_is_under(image: &str, root: &Path) -> bool {
+    let image = image.replace('/', "\\").to_lowercase();
+    let mut prefix = root.to_string_lossy().replace('/', "\\").to_lowercase();
+    if !prefix.ends_with('\\') {
+        prefix.push('\\');
+    }
+    image.starts_with(&prefix)
+}
+
+/// Queue `path` for deletion at the next boot through `PendingFileRenameOperations`.
+///
+/// <p>Needs administrator rights, and there is no lower-privilege alternative: a file held open by
+/// another process cannot be deleted now by anyone. This is what every installer does with the files
+/// it cannot take with it.
+///
+/// 把 `path` 登记到 `PendingFileRenameOperations`，下次开机时删除。
+///
+/// <p>需要管理员权限，也没有更低权限的替代：被别的进程独占的文件，此刻谁删都删不掉。所有安装程序
+/// 对自己带不走的东西都是这么处理的。
+fn schedule_delete_on_reboot(path: &Path) -> bool {
+    use windows::core::{HSTRING, PCWSTR};
+    use windows::Win32::Storage::FileSystem::{MoveFileExW, MOVEFILE_DELAY_UNTIL_REBOOT};
+
+    let target = HSTRING::from(path.as_os_str());
+    unsafe { MoveFileExW(PCWSTR(target.as_ptr()), None, MOVEFILE_DELAY_UNTIL_REBOOT) }.is_ok()
 }
 
 /// Wait until the process is gone, but never longer than `limit`.

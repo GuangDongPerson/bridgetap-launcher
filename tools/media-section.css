@@ -1,0 +1,175 @@
+
+/* ══════════════════════════════════════════════════════════════════════════════
+ * Replays & islands · 回放与岛屿
+ *
+ * The two pages are a file manager for what the `bridgetap-replays` plugin keeps on disk. They are
+ * built on the plugin grid's tile (`.pcard`), the same chips and the same ghost buttons, so the
+ * three pages read as one family; only what the files need on top is declared here — a row of
+ * action buttons, the inline rename box, the stats line and the search field.
+ *
+ * This section sits at the end of the file on purpose. It only declares classes that did not exist
+ * before, so it cannot fight the liquid-glass overrides above it, and reading the file top to
+ * bottom is enough to know what wins. Adding to it must not touch a selector that already has a
+ * rule higher up — if a shared piece needs a different look here, give it a `.media__*` descendant
+ * instead.
+ *
+ * 两页是 `bridgetap-replays` 插件磁盘文件的管理器。它们沿用插件网格的格子（`.pcard`）、同一套芯片和
+ * 幽灵按钮，所以三页读起来是一族；这里只声明文件额外需要的东西——一排动作按钮、原地改名框、
+ * 统计行和搜索框。
+ *
+ * 这一段故意放在文件末尾。它只声明以前不存在的类，因此不会跟上面的液态玻璃覆盖段打架，从上往下读
+ * 就能知道谁生效。往这里加东西时不许动上面已有规则的选择器——若某块共享部件在这里要不一样，
+ * 用 `.media__*` 后代选择器另写一条。
+ * ══════════════════════════════════════════════════════════════════════════════ */
+
+/* ── Bar: game chip + search on the left, actions on the right ── */
+
+.media__left {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-12);
+  min-width: 0;
+}
+
+.media__game {
+  flex: none;
+}
+
+/* A search field, not a settings input: round, small, and borrowing the glass inner shadow of
+   `.text__input` without its row layout. */
+/* 搜索框而不是设置项输入框：圆角、小、借用 `.text__input` 的玻璃内阴影，但不借它的行内布局。 */
+.media__search {
+  width: 200px;
+  padding: 5px 12px;
+  border-radius: var(--r-full);
+  border: 1px solid transparent;
+  background: var(--lg-sheen), var(--lg-fill);
+  color: var(--ink);
+  font: 500 var(--fs-tiny) / 1.4 var(--font-sans);
+  box-shadow: var(--lg-inner);
+  outline: none;
+  transition: box-shadow var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
+}
+
+.media__search::placeholder {
+  color: var(--ink-4);
+}
+
+.media__search:hover {
+  background: var(--lg-sheen), var(--lg-fill-strong);
+}
+
+.media__search:focus-visible {
+  box-shadow: var(--lg-inner), 0 0 0 2px var(--accent-ring);
+}
+
+/* ── Card ── */
+
+.media__card {
+  cursor: default;
+}
+
+.media__name {
+  cursor: text;
+}
+
+/* The name turns into an input in place, so it keeps the title's weight and only swaps the surface:
+   a full-height box would resize the card and shove the whole grid around on every rename. */
+/* 名字原地变成输入框，所以字重跟标题一致、只换表面：给足高度会让卡片变高，每改一次名整片网格都跳。 */
+.media__rename {
+  min-width: 0;
+  width: 100%;
+  padding: 2px 8px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: var(--lg-sheen), var(--lg-fill-strong);
+  color: var(--ink);
+  font: 600 14px / 1.3 var(--font-sans);
+  box-shadow: var(--lg-inner);
+  outline: none;
+}
+
+.media__rename:focus-visible {
+  box-shadow: var(--lg-inner), 0 0 0 2px var(--accent-ring);
+}
+
+/* The keep/star toggle. Gold rather than the accent: it has to read as "kept" next to the status
+   badge, which already sits in the accent's neighbourhood. */
+/* 保留/星标开关。用金色而不是主色：它得在状态徽标旁边一眼读成"已保留"，而徽标已经占着主色附近。 */
+.media__star {
+  flex: none;
+  min-width: 0;
+  padding: 0 6px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--ink-3);
+}
+
+.media__star.is-on {
+  color: #d9a320;
+}
+
+.media__stats {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.media__time {
+  font: 600 var(--fs-small) / 1.3 var(--font-mono);
+  color: var(--ink);
+}
+
+.media__badge--ok {
+  border-color: #3f9b5b;
+  color: #3f9b5b;
+}
+
+/* Two lines maximum: a server name can be arbitrarily long, and three lines of meta is enough to
+   make one card twice the height of its neighbour. */
+/* 最多两行：服务器名可以任意长，三行元信息足以让一张卡高过邻居一倍。 */
+.media__meta {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+/* `margin-top: auto` pins the buttons to the bottom, so cards of unequal text height still line
+   their action rows up. */
+/* `margin-top: auto` 把按钮按到底部，文字高度不等的卡片动作行仍然对齐。 */
+.media__tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: auto;
+}
+
+.media__spacer {
+  flex: 1 1 auto;
+}
+
+/* The one action that does something in the game rather than to the file: heavier border and
+   darker text, no fill — a filled button here would compete with the primary buttons elsewhere. */
+/* 唯一一个作用在游戏里而不是文件上的动作：边框重一点、字色深一点，不填色——填了会跟别处的主按钮抢眼。 */
+.media__primary:not(:disabled) {
+  border-color: var(--line-strong);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* Rotation picker. It carries `.select` for the glass picker and the 190 ms open/close; these
+   declarations only shrink it to fit beside a small button, and must not restate the surface
+   (background / border / radius) or the picker's own panel would inherit this size. */
+/* 旋转选择器。它带着 `.select` 以取得玻璃下拉与那 190ms 展开/收起；这里只把它缩到能跟小按钮并排，
+   不许重写表面（背景 / 边框 / 圆角），否则下拉面板会连这个尺寸一起继承。 */
+.media__select {
+  padding: 3px 8px;
+  font: 500 11px / 1.3 var(--font-mono);
+}
+
+/* The bottom hint on a page where nothing can be played or placed. */
+/* 一页什么都放不了时的底部提示。 */
+.media__foot {
+  text-align: center;
+}

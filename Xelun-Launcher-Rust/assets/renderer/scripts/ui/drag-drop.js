@@ -29,6 +29,8 @@
  * @param {()=>void} deps.hideHint                  hide the drop target · 隐藏投放区
  * @param {(file:any)=>string} deps.pathForFile     real path of a dropped file · 拖进来的文件的真实路径
  * @param {(path:string)=>void} deps.importFile     start the install · 开始安装
+ * @param {(file:any)=>string} [deps.fileKind]      'plugin' | 'replay' | 'island' | '' for a dropped file
+ *                                                 这次拖进来的文件属于哪一类
  * @param {(text:string)=>void} deps.notify         one-line message · 一行提示
  * @param {()=>void} [deps.raiseWindow]             bring the window to the front once · 把窗口提到最前一次
  * @param {number} [deps.leaveDelay]                edge-wobble grace, ms · 边缘抖动的宽限，毫秒
@@ -44,6 +46,7 @@ export function createDragController(deps) {
     hideHint,
     pathForFile,
     importFile,
+    fileKind,
     notify,
     raiseWindow,
     leaveDelay = 90,
@@ -158,7 +161,13 @@ export function createDragController(deps) {
       raiseWindow();
     }
     showHint();
-    if (currentView() !== 'plugins') {
+    // The drop target (and its "release to install" plate) only exists on the plugins page, so a
+    // drag that starts anywhere else is moved there before the button is released. The two media
+    // pages are exempt: a replay dropped while looking at the replay list must not jump to a page
+    // that has nothing to do with it.
+    // 投放区（连同"松开即可安装"那块牌子）只存在于插件页，所以在别处开始的拖拽会在松手之前把窗口切到
+    // 那里。两个媒体页例外：正在看回放列表时拖进一个回放，不该跳到跟它无关的那一页去。
+    if (currentView() !== 'plugins' && currentView() !== 'replays' && currentView() !== 'islands') {
       // Switch before the button is released, not after: the drop target has to be on screen while
       // the user is still deciding where to let go
       // 在松手之前切页，而不是之后：用户还在决定往哪儿放的时候，投放区就得已经在屏幕上
@@ -211,11 +220,22 @@ export function createDragController(deps) {
     if (!state.active) {
       return false;
     }
-    const onPlugins = currentView() === 'plugins';
     const files = Array.from((event && event.dataTransfer && event.dataTransfer.files) || []);
     end(false);
-    if (!onPlugins || !files.length) {
+    if (!files.length) {
       return true;
+    }
+    const kind = fileKind ? fileKind(files[0]) : 'plugin';
+    const home = kind === 'replay' ? 'replays' : kind === 'island' ? 'islands' : 'plugins';
+    // The file lands on its own page, whichever page the drag started on. A replay released over
+    // the device list therefore imports into the replay folder and shows it, instead of being
+    // judged by whichever page happened to be on screen — the file already says what it is.
+    // 文件落在它自己那一页，不管这次拖拽是从哪一页开始的。在设备列表上松手放下的回放，会导入回放目录
+    // 并把它显示出来，而不是由"当时屏幕上碰巧是哪一页"来决定——文件本身已经说明了自己是什么。
+    if (currentView() !== home) {
+      state.switching = true;
+      switchView(home);
+      state.switching = false;
     }
     if (files.length > 1) {
       notify('multiple');

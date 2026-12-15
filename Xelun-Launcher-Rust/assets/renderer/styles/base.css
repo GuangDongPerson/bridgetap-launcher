@@ -12,6 +12,22 @@ body {
   margin: 0;
 }
 
+/*
+ * The canvas is painted on <html> as well as on .shell. The shell covers the viewport, so on a
+ * settled page the two are the same colour and the extra paint costs nothing - but during a theme
+ * switch the shell's own transition runs on the compositor for a frame or two, and without a
+ * matching colour underneath, the old colour shows through as a one-frame flash. Two elements
+ * transitioning the same value in the same direction never show that seam.
+ *
+ * 画布在 <html> 和 .shell 上各刷一遍。页面稳定时两层同色、这一笔等于白画；但切主题的那一两帧里
+ * .shell 的过渡跑在合成器上，下面若没有同色兜着，旧颜色就会从缝里闪一下。两个元素用同一条曲线
+ * 过渡同一个值，这条缝就不存在。
+ */
+html {
+  background: var(--bg-canvas);
+  transition: background-color 160ms ease;
+}
+
 body {
   font-family: var(--font-sans);
   font-size: var(--fs-body);
@@ -62,10 +78,15 @@ svg {
   background: var(--accent-soft);
 }
 
-/* Thin scrollbar, matching the reference page (track hidden by default, leaving only a pale thumb) · 细滚动条，和参考页一致（默认隐藏轨道，只留一条浅色滑块） */
+/* 4px, no track, no padding trick: at this width the old `border: 2px solid transparent` left a
+ * hairline of thumb, and the padding-box clip made it wobble as it scrolled. A flat 4px bar with a
+ * rounded cap is what the design asks for and what Chromium actually renders cleanly.
+ * 4px，不画轨道，也不用内边距技巧：这个宽度下原来那圈 `border: 2px solid transparent` 只剩一条
+ * 发丝，padding-box 裁切还会让它滚动时发抖。一条 4px 的实心圆头滑轨，既是设计要的，也是
+ * Chromium 真正画得干净的。 */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 4px;
+  height: 4px;
 }
 
 ::-webkit-scrollbar-track {
@@ -73,13 +94,11 @@ svg {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--ink-4);
+  background: var(--scrollbar-thumb);
   border-radius: var(--r-full);
-  border: 2px solid transparent;
-  background-clip: padding-box;
+  transition: background-color 160ms ease;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--ink-3);
-  background-clip: padding-box;
+  background: var(--scrollbar-thumb-hover);
 }

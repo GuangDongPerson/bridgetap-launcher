@@ -30,6 +30,22 @@ fn text(args: &[Value], index: usize) -> String {
     arg(args, index).as_str().unwrap_or("").to_string()
 }
 
+/// A string array argument. Anything that is not a string is skipped rather than turned into "":
+/// an empty relative path would fail `resolve` anyway, and a bogus row in the answer is worse than
+/// a missing one.
+/// 字符串数组参数。不是字符串的项直接跳过，而不是变成 ""：空相对路径过不了 `resolve`，而答案里多一条
+/// 假的比少一条更糟。
+fn strings(args: &[Value], index: usize) -> Vec<String> {
+    arg(args, index)
+        .as_array()
+        .map(|list| {
+            list.iter()
+                .filter_map(|value| value.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 pub fn dispatch(app: &Shared, channel: &str, args: &[Value]) -> Value {
     match channel {
         "app:info" => app_info(app),
@@ -49,6 +65,7 @@ pub fn dispatch(app: &Shared, channel: &str, args: &[Value]) -> Value {
                     json!({ "mode": state.theme, "resolved": state::resolved_theme(&state.theme) }),
                 );
                 map.insert("version".into(), json!(state.version));
+                map.insert("mcp".into(), crate::mcp::status());
             }
             json!({ "injector": injector, "mod": state::read_mod(&state) })
         }
@@ -67,6 +84,13 @@ pub fn dispatch(app: &Shared, channel: &str, args: &[Value]) -> Value {
         // 它在返回对象上找 `startupError` 并弹提示——与 Electron 版在 `schtasks` 失败时的契约相同。
         "settings:write-app" => {
             let patch = arg(args, 0);
+            // Only a language change needs the Discord card re-rendered; noting it before the lock
+            // is taken keeps the guard free while `refresh_presence` takes its own.
+            // 只有语言变化需要重画 Discord 卡片；在拿锁之前判断，`refresh_presence` 自己那一次就不会撞锁。
+            let relanguage = patch.get("appLanguage").is_some();
+            let mcp_changed = patch.get("mcpEnabled").is_some()
+                || patch.get("mcpAddress").is_some()
+                || patch.get("mcpPort").is_some();
             let mut state = app.lock().unwrap();
             let mut next = state::write_app_settings(&mut state, &patch);
             let wants_task = patch["launchOnStartup"].as_bool();
@@ -83,6 +107,13 @@ pub fn dispatch(app: &Shared, channel: &str, args: &[Value]) -> Value {
                     result = state::write_app_settings(&mut state, &json!({ "launchOnStartup": false }));
                     result["startupError"] = json!(error);
                 }
+            }
+            drop(state);
+            if relanguage {
+                crate::refresh_presence(app);
+            }
+            if mcp_changed {
+                result["mcp"] = crate::mcp::sync(app);
             }
             result
         }
@@ -130,6 +161,7 @@ pub fn dispatch(app: &Shared, channel: &str, args: &[Value]) -> Value {
                 match crate::winutil::pick_file(
                     crate::main_window(),
                     "选择 BridgeTap 插件",
+                    "插件文件",
                     "jar",
                 ) {
                     Some(picked) => plugins::import(&picked),
@@ -173,7 +205,14 @@ pub fn dispatch(app: &Shared, channel: &str, args: &[Value]) -> Value {
             }
         }
 
-        // Replays and islands of the bridgetap-replays plugin · bridgetap-replays 插件的回放与岛屿
+        // ---- Replays & islands -------------------------------------------------------------------
+        // These read and write the file folders the `bridgetap-replays` plugin owns. Nothing here
+        // talks to the game: playing a replay or placing an island is a one-line request dropped in
+        // `data/requests/`, which the plugin polls. That is why every one of these answers succeeds
+        // when no game is open — the tabs work as a file manager whether or not anything is running.
+        // 回放与岛屿：读写 `bridgetap-replays` 插件自己的文件目录。这里没有任何一处跟游戏对话：
+        // 播放回放、放置岛屿只是往 `data/requests/` 丢一行请求，由插件去轮询。这也是为什么没开游戏时
+        // 这些调用照样成功——两个标签页当文件管理器用，与游戏在不在跑无关。
         "media:list" => match crate::media::Kind::parse(&text(args, 0)) {
             Some(kind) => crate::media::list(kind),
             None => json!({ "ok": false, "error": "unknown kind" }),
@@ -186,11 +225,22 @@ pub fn dispatch(app: &Shared, channel: &str, args: &[Value]) -> Value {
             Some(kind) => crate::media::delete(kind, &text(args, 1)),
             None => json!({ "ok": false, "error": "unknown kind" }),
         },
+        // A whole selection in one round trip. The page used to loop over `media:delete`, which cost
+        // one webview trip per file — cheap when the window is being painted, hundreds of
+        // milliseconds each when Chromium throttles an unfocused one.
+        // 整个选择一次往返。页面以前是循环调 `media:delete`，每个文件一次 webview 往返——窗口正在
+        // 绘制时很便宜，失焦被 Chromium 节流时一次就要几百毫秒。
+        "media:delete-many" => match crate::media::Kind::parse(&text(args, 0)) {
+            Some(kind) => crate::media::delete_many(kind, &strings(args, 1)),
+            None => json!({ "ok": false, "error": "unknown kind" }),
+        },
+        "media:protect-many" => crate::media::protect_many(&strings(args, 0), arg(args, 1).as_bool() == Some(true)),
         "media:protect" => crate::media::set_protected(&text(args, 0), arg(args, 1).as_bool() == Some(true)),
         "media:import" => match crate::media::Kind::parse(&text(args, 0)) {
             Some(kind) => {
                 let ext = if kind == crate::media::Kind::Replay { "btreplay" } else { "btisland" };
-                match crate::winutil::pick_file(crate::main_window(), "BridgeTap", ext) {
+                let label = if kind == crate::media::Kind::Replay { "回放文件" } else { "岛屿文件" };
+                match crate::winutil::pick_file(crate::main_window(), "选择 BridgeTap 文件", label, ext) {
                     Some(picked) => crate::media::import(kind, &picked),
                     None => json!({ "cancelled": true }),
                 }
@@ -203,11 +253,23 @@ pub fn dispatch(app: &Shared, channel: &str, args: &[Value]) -> Value {
         },
         "media:reveal" => match crate::media::Kind::parse(&text(args, 0)).and_then(|k| crate::media::path_of(k, &text(args, 1))) {
             Some(path) => {
+                // An empty relative path means "the folder itself", and a folder that does not
+                // exist yet cannot be revealed — the first run has no `replays/` until the plugin
+                // writes one, so make it before handing the path to Explorer.
+                // 空的相对路径意思是"目录本身"，而一个还不存在的目录没法在资源管理器里定位——首次运行时
+                // `replays/` 要等插件写出来才有，所以先建再交给 Explorer。
                 let _ = std::fs::create_dir_all(if path.extension().is_some() { path.parent().unwrap_or(&path) } else { &path });
-                crate::winutil::reveal(&path);
-                json!({ "ok": true })
+                match crate::winutil::reveal(&path) {
+                    Ok(()) => json!({ "ok": true }),
+                    // `missing` is not a failure of the shell: the folder was opened, the file is
+                    // simply no longer in it. Reported separately so the UI can say that instead of
+                    // "could not open".
+                    // `missing` 不是外壳失败：目录打开了，只是文件已经不在了。单独报出来，界面才能说
+                    // 这个而不是"打不开"。
+                    Err(reason) => json!({ "ok": false, "code": reason }),
+                }
             }
-            None => json!({ "ok": false, "error": "invalid file" }),
+            None => json!({ "ok": false, "code": "invalid-file" }),
         },
         "media:request" => crate::media::request(&text(args, 0)),
         "media:game" => crate::media::game_state(),
@@ -229,11 +291,17 @@ pub fn dispatch(app: &Shared, channel: &str, args: &[Value]) -> Value {
             // 改成在它所在的目录里选中它，取不到时退回到打开目录。
             let path = if which == "mod" {
                 state.mod_file().unwrap_or_else(|| state.local.clone())
+            } else if which == "logs" {
+                let logs = state.logs_dir();
+                let _ = std::fs::create_dir_all(&logs);
+                logs
             } else {
                 state.local.clone()
             };
-            crate::winutil::reveal(&path);
-            json!({ "ok": true })
+            match crate::winutil::reveal(&path) {
+                Ok(()) => json!({ "ok": true }),
+                Err(reason) => json!({ "ok": false, "code": reason }),
+            }
         }
         "update:routes" => crate::updater::routes(),
         "i18n:index" => state::i18n_index(),
@@ -250,7 +318,7 @@ pub fn dispatch(app: &Shared, channel: &str, args: &[Value]) -> Value {
                 if raw.is_empty() { state.language.clone() } else { raw }
             };
             let index = state::i18n_index();
-            let default_locale = index["default"].as_str().unwrap_or("en").to_string();
+            let default_locale = index["default"].as_str().unwrap_or("zh-CN").to_string();
             let auto = requested == "auto";
             let code = if auto { default_locale.clone() } else { requested.clone() };
             json!({

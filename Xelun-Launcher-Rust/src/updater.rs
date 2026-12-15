@@ -38,10 +38,10 @@ const MIRRORS: &[(&str, &str, &str)] = &[
     ("keleyaa", "keleyaa", "https://ghp.keleyaa.com/"),
 ];
 
-fn agent() -> ureq::Agent {
+fn agent(host: &str) -> ureq::Agent {
     // Same stack as the store, and for the same reason: see `net.rs`.
     // 与商店同一套栈，理由相同：见 `net.rs`。
-    crate::net::agent(Duration::from_secs(10), Duration::from_secs(30), UA)
+    crate::net::agent(host, Duration::from_secs(15), Duration::from_secs(30), UA)
 }
 
 pub fn routes() -> Value {
@@ -88,7 +88,7 @@ fn newer(candidate: &str, current: &str) -> bool {
 }
 
 fn fetch_json(url: &str) -> Result<Value, String> {
-    let response = agent()
+    let response = agent(&crate::net::host_of(url))
         .get(url)
         .set("Accept", "application/vnd.github+json")
         .call()
@@ -212,7 +212,7 @@ pub fn probe(asset_url: &str, current: &str, on_result: &dyn Fn(Value)) -> Value
         let url = format!("{}{}", prefix, asset_url);
         let started = Instant::now();
         let mut received: u64 = 0;
-        let ok = match agent().get(&url).set("Range", "bytes=0-262143").call() {
+        let ok = match agent(&crate::net::host_of(&url)).get(&url).set("Range", "bytes=0-262143").call() {
             Ok(response) => {
                 let mut buffer = [0u8; 16 * 1024];
                 let mut stream = response.into_reader();
@@ -289,7 +289,7 @@ pub fn download(update: &Value, mirror: Option<&str>, on_progress: &dyn Fn(u64, 
     let file = dir.join(name);
     let partial = file.with_extension("part");
 
-    let response = match agent().get(&target).call() {
+    let response = match agent(&crate::net::host_of(&target)).get(&target).call() {
         Ok(response) => response,
         Err(error) => return json!({ "ok": false, "error": error.to_string() }),
     };
@@ -331,7 +331,7 @@ pub fn download(update: &Value, mirror: Option<&str>, on_progress: &dyn Fn(u64, 
     // 校验和要么来自单独的资产，要么写在发布说明里；两者都没有时接受这次下载并回报哈希，便于事后诊断。
     let expected = update["sha"].as_str().map(|s| s.to_string()).or_else(|| {
         update["shaUrl"].as_str().and_then(|url| {
-            agent()
+            agent(&crate::net::host_of(url))
                 .get(url)
                 .call()
                 .ok()

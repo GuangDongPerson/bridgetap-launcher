@@ -1,6 +1,6 @@
 [package]
 name = "xelun-launcher"
-version = "2.0.5"
+version = "2.1.0"
 edition = "2021"
 description = "Xelun Launcher, rewritten in Rust"
 build = "build.rs"
@@ -26,6 +26,8 @@ windows = { version = "0.60", features = [
   "Win32_Foundation",
   "Win32_UI_WindowsAndMessaging",
   "Win32_UI_Shell",
+  # SHOpenFolderAndSelectItems / SHParseDisplayName / ILFree / ITEMIDLIST all sit behind this one.
+  "Win32_UI_Shell_Common",
   "Win32_UI_Controls_Dialogs",
   "Win32_System_Threading",
   "Win32_System_Diagnostics_ToolHelp",

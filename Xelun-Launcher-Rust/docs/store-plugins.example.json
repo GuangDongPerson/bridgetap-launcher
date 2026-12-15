@@ -1,0 +1,15 @@
+{
+  "plugins": [
+    {
+      "name": "Sound Device Selector",
+      "entry": "com.daoke.snddev.SoundDeviceAgent",
+      "author": "GuangDongPerson",
+      "release": "https://github.com/GuangDongPerson/SoundDeviceSelector-blc-lc/releases/latest",
+      "minLauncher": "2.4.0",
+      "description": {
+        "en": "Picks the OpenAL output endpoint from chat with /snd, follows the Windows default endpoint on its own, and switches without reloading the game or the resource pack.",
+        "zh-CN": "在游戏里用 /snd 选 OpenAL 输出设备，自动跟随 Windows 默认设备，切换时不用重载游戏或资源包。"
+      }
+    }
+  ]
+}

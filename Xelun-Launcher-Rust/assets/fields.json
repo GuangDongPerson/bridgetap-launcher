@@ -8,7 +8,10 @@
     "autoUpdateCheck": true,
     "useMirrorCheck": false,
     "discordPresence": true,
-    "schema": 3
+    "mcpEnabled": false,
+    "mcpAddress": "127.0.0.1",
+    "mcpPort": 39273,
+    "schema": 4
   },
   "fields": [
     {
@@ -115,6 +118,23 @@
       "labelKey": "mod.textShadow.label",
       "type": "switch",
       "defaultValue": "true"
+    },
+    {
+      "key": "hudFontSource",
+      "labelKey": "mod.hudFontSource.label",
+      "hintKey": "mod.hudFontSource.hint",
+      "type": "select",
+      "defaultValue": "system",
+      "options": [
+        {
+          "value": "system",
+          "labelKey": "mod.hudFontSource.opt.system"
+        },
+        {
+          "value": "game",
+          "labelKey": "mod.hudFontSource.opt.game"
+        }
+      ]
     },
     {
       "key": "showReadyNotice",
@@ -810,6 +830,19 @@
         }
       ],
       "defaultValue": "b"
+    },
+    {
+      "key": "modPath",
+      "labelKey": "injector.modPath.label",
+      "actionLabelKey": "injector.modPath.relocate",
+      "type": "action",
+      "action": "modPath",
+      "extraActions": [
+        {
+          "action": "modPathOpen",
+          "labelKey": "injector.modPath.open"
+        }
+      ]
     }
   ],
   "modFields": [
@@ -910,6 +943,23 @@
       "labelKey": "mod.textShadow.label",
       "type": "switch",
       "defaultValue": "true"
+    },
+    {
+      "key": "hudFontSource",
+      "labelKey": "mod.hudFontSource.label",
+      "hintKey": "mod.hudFontSource.hint",
+      "type": "select",
+      "defaultValue": "system",
+      "options": [
+        {
+          "value": "system",
+          "labelKey": "mod.hudFontSource.opt.system"
+        },
+        {
+          "value": "game",
+          "labelKey": "mod.hudFontSource.opt.game"
+        }
+      ]
     },
     {
       "key": "showReadyNotice",

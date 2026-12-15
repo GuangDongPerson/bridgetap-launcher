@@ -27,41 +27,63 @@
 
 - 如果您希望開發一款可由啟動器載入的插件，請遵循此 [規格（點擊跳轉）](https://github.com/GuangDongPerson/btl-plugins_store/blob/main/PLUGIN-SPEC.md)
 - 如果你想藉助ai工具開發一款可由啟動器載入的插件，可以參考這篇文章 [如何使用ai工具進行插件開發(點擊跳轉)](https://github.com/GuangDongPerson/btl-plugins_store/blob/main/How%20to%20design%20plugins%20with%20ai%20agent%20(%E5%A6%82%E4%BD%95%E4%BD%BF%E7%94%A8ai%E5%B7%A5%E5%85%B7%E8%BF%9B%E8%A1%8C%E6%8F%92%E4%BB%B6%E5%BC%80%E5%8F%91).md)
-- 本規格可能隨時更新，請以最新版本為準。                     
+- 本規格可能隨時更新，請以最新版本為準。      
+              
+## 倉庫結構
 
-## 環境要求
+| 路徑 | 是什麼 |
+| --- | --- |
+| `Xelun-Launcher-Rust/` | 原生 Rust 啟動器（WebView2）：客戶端清單、設定、更新、日誌匯出、托盤 |
+| `Xelun-Launcher-Rust/vendor/launcher/` | 已編譯的內建外掛 jar、BridgeTap HUD 執行庫與注入器 |
+| `licenses/` | 隨包分發的第三方元件授權全文 |
+| `CHANGELOG.md` | 更新日誌，新的在上 |
+| `pack-source.py` | 產生發佈用原始碼包的腳本 |
 
-- Windows 10 / 11，x64 架構
+啟動器建置是自包含的：`vendor/launcher/` 內的已編譯外掛與注入器就是它自己的輸入，所以
+`cargo build --release` 加 `scripts/make-portable.py` 就能產出完整的可攜包。三個內建外掛的原始碼位於其它儲存庫，不在啟動器原始碼包中。首次啟動會把 `vendor/launcher/`
+下的 jar 複製進 `%LOCALAPPDATA%\Xelun\plugin\`，注入器從那裡讀取；之後它們就是普通外掛，
+可以停用、設定或替換。
+
+## 環境需求
+
+- Windows 10 / 11，x64
+- Rust（stable）與一個連結器：有 Visual Studio 就用 MSVC，否則用 llvm-mingw 配
+  `x86_64-pc-windows-gnu`（`.cargo/config.toml` 裡已固定）
+- Python 3（用於可攜版與原始碼打包）
+
+## 建置
+
+### 啟動器與可攜包
+
+```bash
+cd Xelun-Launcher-Rust
+cargo build --release                    # -> target/release/xelun-launcher.exe
+python scripts/make-portable.py          # -> dist/Xelun-Launcher-<版本>.exe（含 .sha256）
+```
+
+打包結果是單一可攜式執行檔，而不是安裝程式。建置裡沒有 Node、Electron 或 `npm install`。
+
+`vendor/launcher/` 是隨倉庫提交的，所以建置只需要這一個倉庫。那些檔案本來就是二進位——它們是
+隨包分發的外掛執行檔，不是啟動器建置產物；外掛原始碼在獨立儲存庫維護。
 
 ## 安裝
 
-1.開啟 [版本2.0.5](https://github.com/GuangDongPerson/bridgetap-launcher/releases/tag/v2.0.5)。                                                                  
+1.開啟 [版本2.0.5](https://github.com/GuangDongPerson/bridgetap-launcher/releases/latest)。                                                                  
 2. 使用 **Java 8** 或更高版本啟動 *Badlion/Lunar Client*。                                          
 3.等待啟動器偵測到遊戲進程。                                                                                                                                                                  
 4. 點選「開始啟動」按鈕或等待啟動器自動啟動（需要在設定中啟用「自動啟動」）                                                                                                                           
 5.在遊戲聊天框內執行 /plg(需要chat-c​​ommand插件被成功載入) 來確認啟動生效。                                                                                                                                  
 6.開始搭橋吧！**:D**
 
-## 特點
+## 特點（第三方插件 BridgeTap）
 
 * **搭路資訊 HUD**：跳躍座標、增量、刻度、轉彎、終點座標和 gain/no gain 指示器。
 * **可自訂顯示**：位置、比例、背景、陰影、單一元素顏色、聊天輸出以及僅顯示最近一次跳躍的coordi和last turn
 * **搭路檢測**：3-tick 1.0 Flat，4-tick 1.05 Flat, 5-tick 1.1 Flat , 6-tick 1.15 Flat , 5b Late \& 6b Late ,hold speed\&tap speed
 * **島嶼測量**：當記錄包含所需數據時，平台邊緣之間的間隙及其高度差。
-
-## 建置
-
-```bash
-cd BridgeTap-Launcher-Rust
-cargo build --release                    # -> target/release/bridgetap-launcher.exe
-python scripts/make-portable.py          # -> dist/BridgeTap-Launcher-<版本>.exe（含 .sha256）
-```
-
-打包是一次目錄複製而不是安裝程式：exe、`WebView2Loader.dll` 與 `vendor/launcher/` 一起走，
-`dist/` 裡是成品目錄加一個 zip。建置裡不再有 Node、Electron 或 `npm install`。
-
-`vendor/launcher/` 是隨倉庫提交的，所以建置只需要這一個倉庫。那些檔案本來就是二進位——它們是
-隨包分發的載荷，不是建置產物。
+- **重播功能**（內建插件 `bridgetap-replays`）：每次橋接過程都會自動錄製（亦可使用 `/btr rec` 手動錄製）為 `.btreplay` 檔案。此檔案相容於 BridgeTap Mod 及其[網頁版播放器](https://bridgetap.vercel.app/replay)。您可在遊戲內透過「幽靈玩家」（ghost player）回放過程，支援自由視角、第一人稱及第三人稱視角，並可進行進度跳轉與速度控制（播放時可使用 `/btr` 指令，或透過方向鍵、右 Shift 鍵與 End 鍵操作）。
+- **自訂島嶼**：使用 `/island place` 指令，即可在腳下放置任何 `.btisland` 檔案（內含 7 個 BridgeTap 預設島嶼）；您也可以旋轉或清除島嶼，或使用 `/island save <name>` 將周圍的方塊儲存為新的島嶼。島嶼與重播中的方塊僅存在於客戶端（Client-side）。
+- **啟動器（Launcher）內的「重播」與「島嶼」分頁**：可在此管理檔案（列表、搜尋、重新命名、保留、匯入及刪除），開啟網頁版播放器，或在遊戲執行中一鍵播放重播檔／放置島嶼。
 
 ## 字體：為什麼它們不隨倉庫分發
 

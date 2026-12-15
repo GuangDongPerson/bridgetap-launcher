@@ -157,8 +157,21 @@ fn install(jar: &Path, dir: &Path, id: &str, raw: &Value) -> Result<(), String> 
             .map(|ext| ext.eq_ignore_ascii_case("jar"))
             == Some(true);
         if is_jar {
+            // Not `let _ = remove_file(..)`: a jar the running game has open cannot be deleted, and
+            // swallowing that error leaves the old version in the folder beside the new one. The
+            // injector takes the first `*.jar` it finds, so the player silently keeps running the
+            // old plugin while the launcher claims it was updated. Failing here instead means the
+            // update is retried on the next launch, and the launcher can say why.
+            // 不用 `let _ = remove_file(..)`：正在运行的游戏占着的 jar 删不掉，把那个错误吞掉就等于
+            // 让旧版本继续留在目录里和新版本并存。注入器只取它找到的第一个 `*.jar`，于是玩家一声不响地
+            // 继续用旧插件，而启动器显示已更新。这里直接失败，更新会在下次启动重试，启动器也说得清原因。
             fs::remove_file(&path).map_err(|error| {
-                format!("Close Minecraft and restart the launcher to update {id}: cannot replace {}: {error}", path.display())
+                format!(
+                    "{} is in use: {} ({})",
+                    path.display(),
+                    error,
+                    id
+                )
             })?;
         }
     }
@@ -180,13 +193,45 @@ fn install(jar: &Path, dir: &Path, id: &str, raw: &Value) -> Result<(), String> 
     )
     .map_err(|error| error.to_string())?;
 
-    // `enabled` belongs to the user: an existing state.json is left exactly as it is, including
-    // "disabled", so a version bump never silently switches a plugin back on.
-    // `enabled` 归用户：已有的 state.json 原样不动，包括"已禁用"，于是版本更新不会悄悄把插件打开。
-    if !dir.join("state.json").exists() {
-        fs::write(dir.join("state.json"), json!({ "enabled": true }).to_string())
-            .map_err(|error| error.to_string())?;
+    let _ = fs::create_dir_all(dir.join("data"));
+    let _ = fs::create_dir_all(dir.join("logs"));
+
+    // `enabled` belongs to the user when a state file already exists. A first install follows the
+    // same prerequisite rule as an imported plugin, while source/importedAt make the file complete.
+    let state_path = dir.join("state.json");
+    let fresh = !state_path.exists();
+    let mut state = fs::read_to_string(&state_path)
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .and_then(|value| value.as_object().cloned())
+        .unwrap_or_default();
+    if fresh {
+        let missing_required = raw["requires"]["required"]
+            .as_object()
+            .map(|required| {
+                required.keys().any(|dependency| {
+                    let dependency_dir = dir.parent().unwrap_or(dir).join(dependency);
+                    !dependency_dir.is_dir()
+                        || plugins::find_jar(&dependency_dir)
+                            .and_then(|jar| plugins::descriptor_from_jar(&jar).ok())
+                            .is_none()
+                })
+            })
+            .unwrap_or(false);
+        state.insert("enabled".into(), json!(!missing_required));
+        state.insert("importedAt".into(), json!(now_seconds() * 1000));
+    } else if !state.contains_key("enabled") {
+        state.insert("enabled".into(), json!(true));
     }
+    if !state.contains_key("importedAt") {
+        state.insert("importedAt".into(), json!(now_seconds() * 1000));
+    }
+    state.insert("source".into(), json!(plugins::fingerprint(&target)));
+    fs::write(
+        state_path,
+        serde_json::to_string_pretty(&Value::Object(state)).unwrap_or_default(),
+    )
+    .map_err(|error| error.to_string())?;
     Ok(())
 }
 
@@ -435,35 +480,68 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
+    /// A jar the game holds open must block the upgrade rather than quietly leave two versions.
+    ///
+    /// <p>This is the regression the hard failure exists for: the old code ignored the failed
+    /// delete and copied the new jar beside the old one, and since the injector takes the first
+    /// `*.jar` it finds, "updated" could mean "still running the old plugin". The test holds the
+    /// file with `share_mode(1)` — deny everything but read — which is what an open jar looks like
+    /// to `remove_file`.
+    ///
+    /// 游戏占着的 jar 必须挡住升级，而不是悄悄留下两个版本。
+    ///
+    /// <p>这就是硬失败要防的那个回归：旧代码忽略删除失败，把新 jar 复制到旧 jar 旁边，而注入器只取它
+    /// 找到的第一个 `*.jar`，于是"已更新"可能意味着"还在跑旧插件"。测试用 `share_mode(1)`——除读以外
+    /// 全部拒绝——占住文件，那正是 `remove_file` 眼里的"jar 开着"。
     #[test]
-    fn a_locked_old_plugin_blocks_upgrade_until_the_game_closes() {
+    fn a_locked_old_plugin_blocks_the_upgrade_until_the_game_closes() {
         use std::os::windows::fs::OpenOptionsExt;
-        let exe = scratch("upgrade-exe");
-        let root = scratch("upgrade-root");
-        let vendor = exe.join("vendor/launcher");
+
+        let exe = scratch("locked-exe");
+        let root = scratch("locked-root");
+        let vendor = exe.join("vendor").join("launcher");
         fs::create_dir_all(&vendor).unwrap();
+
         let old = vendor.join("plugin-1.0.0.jar");
         make_jar(&old, "1.0.0");
         seed_at(&exe, &root);
+
         let dir = root.join("bridgetap");
+        // Settings and data written by the user: neither may be touched by a failed upgrade.
+        // 用户写的设置与数据：一次失败的升级不许动它们。
         fs::write(dir.join("state.json"), "{\"enabled\":false}").unwrap();
         fs::create_dir_all(dir.join("data")).unwrap();
         fs::write(dir.join("data/replay.btreplay"), "keep").unwrap();
-        fs::remove_file(old).unwrap();
+
+        fs::remove_file(&old).unwrap();
         make_jar(&vendor.join("plugin-1.0.1.jar"), "1.0.1");
-        let held = fs::OpenOptions::new().read(true).share_mode(1)
-            .open(dir.join("plugin-1.0.0.jar")).unwrap();
+
+        let held = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(dir.join("plugin-1.0.0.jar"))
+            .unwrap();
         let blocked = seed_at(&exe, &root);
-        assert_eq!(blocked["failed"].as_array().unwrap().len(), 1);
-        assert!(!dir.join("plugin-1.0.1.jar").exists(), "never leave two injectable versions");
-        assert_eq!(read_version(&dir.join("plugin.json")), "1.0.0");
+        assert_eq!(blocked["failed"].as_array().unwrap().len(), 1, "the upgrade fails loudly");
+        assert!(
+            !dir.join("plugin-1.0.1.jar").exists(),
+            "never leave two injectable versions behind"
+        );
+        assert_eq!(read_version(&dir.join("plugin.json")), "1.0.0", "the old label stays");
         drop(held);
+
+        // With the game closed the same upgrade goes through, and the user's files survive.
+        // 游戏关掉之后同一次升级就能过，而且用户的文件还在。
         let upgraded = seed_at(&exe, &root);
-        assert_eq!(upgraded["seeded"][0]["reason"], "upgrade");
+        assert_eq!(upgraded["seeded"][0]["reason"], "upgrade", "retried on the next start");
         assert_eq!(read_version(&dir.join("plugin.json")), "1.0.1");
-        assert!(!dir.join("plugin-1.0.0.jar").exists());
-        assert_eq!(fs::read_to_string(dir.join("state.json")).unwrap(), "{\"enabled\":false}");
+        assert!(!dir.join("plugin-1.0.0.jar").exists(), "the old jar is gone");
+        let state: Value = serde_json::from_str(&fs::read_to_string(dir.join("state.json")).unwrap()).unwrap();
+        assert_eq!(state["enabled"], false, "the user's disabled state survives");
+        assert!(state["importedAt"].as_u64().is_some(), "state gains lifecycle metadata");
+        assert!(state["source"].as_str().is_some(), "state records the seeded fingerprint");
         assert_eq!(fs::read_to_string(dir.join("data/replay.btreplay")).unwrap(), "keep");
+
         let _ = fs::remove_dir_all(&exe);
         let _ = fs::remove_dir_all(&root);
     }

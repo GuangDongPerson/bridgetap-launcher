@@ -23,8 +23,11 @@ import * as motion from './ui/motion.js';
 import * as settingsView from './ui/settings-view.js';
 import * as pluginsView from './ui/plugins-view.js';
 import { renderStore } from './ui/store-view.js';
+import { progressView, sampleSpeed } from './ui/store-progress.js';
 import { renderMedia } from './ui/media-view.js';
 import { createDragController } from './ui/drag-drop.js';
+import { startScrollFade } from './ui/scroll-fade.js';
+import { setSegmentShown } from './ui/segmented-fade.js';
 import { startOnboarding } from './ui/onboarding.js';
 import { openHudJoystick } from './ui/hud-joystick.js';
 import { createTheme, nextMode } from './ui/theme.js';
@@ -46,10 +49,10 @@ const refs = {
   viewDevices: document.getElementById('viewDevices'),
   viewLog: document.getElementById('viewLog'),
   viewPlugins: document.getElementById('viewPlugins'),
-  viewPluginDetail: document.getElementById('viewPluginDetail'),
-  viewStore: document.getElementById('viewStore'),
   viewReplays: document.getElementById('viewReplays'),
   viewIslands: document.getElementById('viewIslands'),
+  viewPluginDetail: document.getElementById('viewPluginDetail'),
+  viewStore: document.getElementById('viewStore'),
   viewSettings: document.getElementById('viewSettings'),
   viewAbout: document.getElementById('viewAbout'),
   pluginsGrid: document.getElementById('pluginsGrid'),
@@ -114,8 +117,52 @@ const refs = {
 
 const state = {
   targets: [],
-  /** Replays / islands pages: last listing per kind, the game's heartbeat, the replay search text. */
-  media: { sharing: new Set(), replay: null, island: null, game: null, filter: '', timer: 0 },
+  /**
+   * Replays / islands page state.
+   *
+   * <p>`sharing` is the set of files with an upload in flight — the button greys out from that, not
+   * from a boolean, because several cards can be publishing at once. `timer` is the heartbeat
+   * poller; it must be stopped when the page closes or it keeps re-reading the folder forever.
+   *
+   * 回放 / 岛屿页的状态。
+   *
+   * <p>`sharing` 是正在上传的文件集合——按钮据此变灰，而不是用个布尔量，因为可以同时点几张卡。
+   * `timer` 是心跳轮询；离开这一页必须停掉，否则会永远重读那个目录。
+   */
+  media: { sharing: new Set(), replay: null, island: null, game: null, timer: 0, stamp: {} },
+  /**
+   * Search text per media page.
+   *
+   * <p>Separate from `media.filter` on purpose: only the replays page has a search box, and a
+   * single shared string meant text typed there silently filtered the island list too — a page with
+   * no search box that still behaved as if it had one.
+   *
+   * 两个媒体页各自的搜索词。
+   *
+   * <p>故意与 `media.filter` 分开：只有回放页有搜索框，共用一个字符串会让在那里打的字悄悄把岛屿列表
+   * 也过滤掉——一页没有搜索框却表现得像有。
+   */
+  mediaQuery: { replay: '', island: '' },
+  /**
+   * Whether the two optional media tabs are on screen.
+   *
+   * <p>Mirrors the `showPages` switch in the replays plugin's own config — written by
+   * `applyReplayTabs`, never by anything else. Read it, do not set it.
+   *
+   * 两个可选媒体分段是否在分段栏里。
+   *
+   * <p>镜像回放插件自己配置里的 `showPages` 开关——只由 `applyReplayTabs` 写，别处不许写。只读，别赋值。
+   */
+  replayTabs: true,
+  /**
+   * Whether the log segment is in the bar. Mirrors BridgeTap's own `showLogTab` switch — written only
+   * by `applyLogTab`, read everywhere else. Default off, which is why the early hint is `?log=1` and
+   * not the other way round.
+   *
+   * 日志分段是否在栏里。镜像 BridgeTap 自己配置里的 `showLogTab` 开关——只由 `applyLogTab` 写，别处只读。
+   * 默认关，所以首帧提示是 `?log=1` 而不是反过来。
+   */
+  logTab: false,
   /**
    * Installed plugins, as last read from the store.
    *
@@ -178,6 +225,167 @@ const state = {
   failedPid: null
 };
 
+/**
+ * Hide the two optional tabs before the first paint, when the host already knows they are off.
+ *
+ * <p>The host reads the replays plugin's `showPages` switch while it is building the page URL, and
+ * appends `?tabs=0` when it is off. That is the only way to be right at parse time: the tabs are in
+ * the markup, and a read from here is an IPC round trip that lands after the shell has painted —
+ * which the user would see as two tabs folding away on every launch.
+ *
+ * <p>Not a second source of truth. `loadReplayTabs()` still reads the file and this is reconciled
+ * against it; the parameter only covers the frames before that answer arrives.
+ *
+ * 首帧之前就把两个可选分段收起来——前提是宿主已经知道它们是关的。
+ *
+ * <p>宿主在拼页面地址时就读了回放插件的 `showPages` 开关，关着就在地址后面带一个 `?tabs=0`。这是唯一
+ * 能在解析阶段就正确的办法：分段写在标记里，而从这里去读是一次 IPC 往返，答案回来时外壳早就画完了——
+ * 用户看到的就是每次启动都有两个分段自己收走。
+ *
+ * <p>这不是第二个事实来源。`loadReplayTabs()` 照样读文件，并以它为准；这个参数只负责覆盖"答案还没到"
+ * 的那几帧。
+ */
+function hideReplayTabsEarly() {
+  let folded = false;
+  try {
+    folded = new URLSearchParams(window.location.search).get('tabs') === '0';
+  } catch (_) {
+    return;
+  }
+  if (!folded) {
+    return;
+  }
+  for (const item of refs.segments) {
+    if (item.dataset.view === 'replays' || item.dataset.view === 'islands') {
+      item.hidden = true;
+    }
+  }
+  state.replayTabs = false;
+}
+
+hideReplayTabsEarly();
+
+/* ── The log segment · 运行日志分段 ───────────────────────── */
+
+/**
+ * The setting that owns this segment lives in the launcher's own settings, beside the log line cap —
+ * not in BridgeTap's properties file. It used to live there, which was the split's leftover: the bar
+ * belongs to this window, and no BridgeTap code ever read the key.
+ *
+ * 管着这个分段的那颗开关存在启动器自己的设置里，就在日志行数旁边——不在 BridgeTap 的 properties
+ * 文件里。它原先在那里，是拆分留下的痕迹：那一栏属于这个窗口，而 BridgeTap 里没有一行代码读过那个键。
+ */
+const LOG_TAB_KEY = 'showLogTab';
+
+/**
+ * Fold the log segment away before the first paint, unless the host says it is on.
+ *
+ * <p>Same reason as the two replay tabs, mirrored: the switch defaults to *off*, so the common case
+ * is the one that has to be right at parse time. The host reads BridgeTap's config while it builds
+ * the page URL and appends `?log=1` when the switch is on; without that parameter the segment is
+ * hidden immediately, and a user who does not want it never sees it flash on every launch.
+ *
+ * 首帧之前就把"运行日志"收起来，除非宿主说它开着。
+ *
+ * <p>理由与回放那两个分段相同，方向相反：这颗开关默认**关**，所以必须在解析阶段就对的是那个常见情况。
+ * 宿主在拼页面地址时读 BridgeTap 的配置，开着就在后面带 `?log=1`；没有这个参数就立刻把分段藏起来，
+ * 不想要它的用户不会每次启动都看它闪一下。
+ */
+function hideLogTabEarly() {
+  let shown = false;
+  try {
+    shown = new URLSearchParams(window.location.search).get('log') === '1';
+  } catch (_) {
+    shown = false;
+  }
+  if (shown) {
+    return;
+  }
+  for (const item of refs.segments) {
+    if (item.dataset.view === 'log') {
+      item.hidden = true;
+    }
+  }
+  state.logTab = false;
+}
+
+hideLogTabEarly();
+
+/**
+ * Fold the log segment in or out, keeping the page reachable.
+ *
+ * <p>If the segment being folded away is the page on screen, the page leaves first — a page whose tab
+ * is gone has no way back, which is the same rule the replay pair follows.
+ *
+ * 把日志分段收进或放出，同时保证那一页还到得了。
+ *
+ * <p>正在被收起来的那个分段如果就是当前页，先让页面离开——分段没了的那一页没有回去的路，与回放那两个
+ * 分段是同一条规矩。
+ *
+ * @param {boolean} shown
+ * @param {boolean} animate false for the boot-time state, which is not a transition
+ * @returns {Promise<void>}
+ */
+function applyLogTab(shown, animate) {
+  state.logTab = shown;
+  if (!shown && state.view === 'log') {
+    switchView('devices');
+  }
+  syncLogHint(shown);
+  const tabs = refs.segments.filter((item) => item.dataset.view === 'log');
+  return Promise.all(tabs.map((item) => setSegmentShown(item, shown, animate))).then(() => {
+    // The pill is measured from its items, so it has to be measured again once the row is final.
+    // 滑块是按项量出来的，所以这一行定型之后必须重新量一次。
+    const active = refs.segments.find((item) => item.classList.contains('is-active'));
+    motion.slideIndicator(refs.segmentTrack, active);
+  });
+}
+
+/**
+ * Keep the boot hint in step after the switch is flipped.
+ *
+ * <p>A reload (the language switch is one) re-runs the host's hint, and a stale one would paint the
+ * segment and then fold it away — the flicker the hint exists to prevent.
+ *
+ * 拨过开关之后让首帧提示跟着变。
+ *
+ * <p>一次重载（换语言就是一次）会重跑宿主的提示，过期的那一个会先把分段画出来再收走——正是这个提示
+ * 存在的意义所在。
+ */
+function syncLogHint(shown) {
+  const params = new URLSearchParams(window.location.search);
+  if ((params.get('log') === '1') === shown) {
+    return;
+  }
+  if (shown) {
+    params.set('log', '1');
+  } else {
+    params.delete('log');
+  }
+  const search = params.toString();
+  history.replaceState(null, '', window.location.pathname + (search ? '?' + search : '') + window.location.hash);
+}
+
+/**
+ * Read the switch back and apply it.
+ *
+ * <p>It comes from the settings snapshot `boot()` already loaded — the same object the settings page
+ * draws from, so there is no second read and no way for the two to disagree. With no snapshot there
+ * is no opinion to apply: the host's first-frame hint already settled what is on screen.
+ *
+ * 读回那颗开关并应用。
+ *
+ * <p>它来自 `boot()` 已经加载的那份设置快照——设置页画的就是同一个对象，所以没有第二次读取，两者也
+ * 不可能不一致。没有快照时就没有意见可发表：首帧显示什么已经由宿主的提示定下来了。
+ */
+function loadLogTab() {
+  const injector = state.settings && state.settings.injector;
+  if (!injector) {
+    return Promise.resolve();
+  }
+  return applyLogTab(injector[LOG_TAB_KEY] === true, false);
+}
+
 
 /* ── Events: from the main process · 事件：来自主进程 ─────── */
 
@@ -198,6 +406,20 @@ function handleEvent(message) {
 
   if (kind === 'phase') {
     setScene(SCENE_OF[payload.phase] || 'idle');
+    // A blocked plugin update is the one failure the player can act on, so it gets a sentence
+    // instead of just a red button. Every other failure is already explained by the agent's own
+    // output in the log, and repeating it as a toast would be noise.
+    // 插件更新被挡住是唯一一种玩家能自己处理的失败，所以给它一句话，而不是只让按钮变红。其它失败
+    // 在日志里已经由 agent 自己的输出说清楚了，再弹一次只是噪音。
+    if (payload.detail === 'plugin-update-failed') {
+      const names = Array.isArray(payload.plugins) && payload.plugins.length
+        ? payload.plugins.join('、')
+        : t('inject.pluginBlockedUnknown');
+      toast(refs.toasts, {
+        level: 'error',
+        text: t('inject.pluginBlocked', names) + ' ' + t('inject.pluginBlockedHint')
+      });
+    }
     return;
   }
 
@@ -328,6 +550,15 @@ function paintTip(scene) {
 let modalResolver = null;
 /** Whether the open dialog shows a checkbox; decides the shape `openModal` resolves. */
 let modalHasCheckbox = false;
+/**
+ * Bumped by every open and every close. A deferred hide compares it against the value it captured and
+ * does nothing when a newer dialog has opened since — the fix for a confirmed deletion closing the
+ * dialog of the deletion that follows it within 240ms.
+ *
+ * 每次打开和每次关闭都推进。延后执行的隐藏会拿它和自己捕获的那个值比，一旦这期间开了更新的弹窗就
+ * 什么也不做——这就是「确认删除后 240ms 内的下一次删除，弹窗被上一次关掉」的修复。
+ */
+let modalEpoch = 0;
 
 /**
  * @param {{title:string, body:string, okText:string, cancelText?:string, tone?:'normal'|'danger'}} options
@@ -341,6 +572,10 @@ let modalHasCheckbox = false;
  *   带勾选框的弹窗 resolve 一个对象——只回 true/false 就把勾选框丢了。其余弹窗仍然回布尔值。
  */
 function openModal(options) {
+  // Invalidates any hide still pending from the previous dialog. Without this a deletion confirmed
+  // less than 240ms ago would close its own successor.
+  // 让上一个弹窗还挂着的隐藏定时器失效。没有这一条，240ms 内确认的那次删除会把它自己的下一个弹窗关掉。
+  modalEpoch++;
   const tone = options.tone === 'danger' ? 'danger' : 'normal';
   refs.modalTitle.textContent = options.title;
   refs.modalBody.textContent = options.body;
@@ -370,8 +605,19 @@ function openModal(options) {
 
 function closeModal(result) {
   refs.modal.classList.remove('is-open');
+  // The hide is deferred so the fade-out can run. That deferral is a window in which a *new* dialog
+  // may already be open — two deletions in quick succession land exactly there — and the old timer
+  // would then hide the new one mid-question. The counter invalidates it: openModal bumps the same
+  // counter, so a pending hide from an earlier close can see that it is stale and do nothing.
+  //
+  // 隐藏是延后的，好让淡出跑完。这段延后就是一个窗口：**新的**弹窗可能已经开了——连续两次删除正好落
+  // 在这里——而旧定时器会把新弹窗在问到一半时藏掉。计数器让它失效：openModal 会推进同一个计数器，
+  // 所以更早那次关闭留下的定时器能看出自己已经过期，什么也不做。
+  const token = ++modalEpoch;
   window.setTimeout(() => {
-    refs.modal.hidden = true;
+    if (token === modalEpoch) {
+      refs.modal.hidden = true;
+    }
   }, 240);
   const resolve = modalResolver;
   modalResolver = null;
@@ -517,6 +763,25 @@ function formatSpeed(bytesPerSec) {
     return (value / 1024 / 1024).toFixed(1) + ' MB/s';
   }
   return Math.max(1, Math.round(value / 1024)) + ' KB/s';
+}
+
+/**
+ * The first reason among the files a bulk call could not handle.
+ *
+ * <p>A toast has room for one sentence, and the count already says how many failed; this picks the
+ * reason to show. `file` is the fallback because a missing reason still has to name something.
+ *
+ * 批量调用没能处理的文件里的第一条原因。
+ *
+ * <p>提示只有一句话的位置，而条数已经说明有几个失败；这里挑出要显示的那条原因。回落到 `file`，
+ * 因为即使没有原因也得说出是哪一个。
+ */
+function firstError(result) {
+  const failed = (result && result.failed) || [];
+  if (failed.length) {
+    return failed[0].error || failed[0].file || '';
+  }
+  return (result && result.error) || '';
 }
 
 /**
@@ -1269,10 +1534,10 @@ const HEADER_COPY = {
   devices: { eyebrow: 'XELUN · EXTERNAL LAUNCHER', headline: 'view.devices.headline', subhead: null },
   log: { eyebrow: 'RUNTIME · AGENT LOG', headline: 'view.log.headline', subhead: null },
   plugins: { eyebrow: 'PLUGINS · EXTENSIONS', headline: 'view.plugins.headline', subhead: null },
-  'plugin-detail': { eyebrow: 'PLUGINS · EXTENSIONS', headline: 'view.pluginDetail.headline', subhead: null },
-  store: { eyebrow: 'PLUGINS · STORE', headline: 'view.store.headline', subhead: null },
   replays: { eyebrow: 'BRIDGETAP · REPLAYS', headline: 'view.replays.headline', subhead: null },
   islands: { eyebrow: 'BRIDGETAP · ISLANDS', headline: 'view.islands.headline', subhead: null },
+  'plugin-detail': { eyebrow: 'PLUGINS · EXTENSIONS', headline: 'view.pluginDetail.headline', subhead: null },
+  store: { eyebrow: 'PLUGINS · STORE', headline: 'view.store.headline', subhead: null },
   settings: { eyebrow: 'SETTINGS · LAUNCHER & MOD', headline: 'view.settings.headline', subhead: null },
   about: { eyebrow: 'ABOUT · CREDITS', headlineText: { zh: '关于', en: 'About' }, subhead: null }
 };
@@ -1300,6 +1565,112 @@ function paintHeader(view) {
   refs.subhead.hidden = !subhead;
 }
 
+/* ── Optional tabs · 可选分段 ────────────────────────────── */
+
+/**
+ * The plugin that owns the two optional tabs, and the switch inside its own settings that folds them.
+ *
+ * <p>Both are names, not state: the value itself always comes from that plugin's config file, read
+ * through the same `plugin:config-read` the plugin page uses. Nothing here may invent a default that
+ * the file would disagree with.
+ *
+ * 拥有那两个可选分段的插件，以及它自己设置里折叠它们的那颗开关。
+ *
+ * <p>两个都是名字，不是状态：值永远来自那个插件自己的配置文件，走的也是插件页用的同一个
+ * `plugin:config-read`。这里不许发明一个文件不同意的默认值。
+ */
+const REPLAY_PLUGIN_ID = 'bridgetap-replays';
+const REPLAY_TABS_KEY = 'showPages';
+
+/**
+ * Fold the two tabs in or out of the segmented control.
+ *
+ * <p>Also the guard for the one page nobody can reach: if the tab that is being folded away is the
+ * page on screen, the page leaves first, because a tab-less page has no way back.
+ *
+ * 把两个分段收进或放出分段栏。
+ *
+ * <p>同时是"没人到得了的那一页"的守卫：正在被收起来的那个分段如果就是当前页，先让页面离开——没有
+ * 分段的页面没有回去的路。
+ *
+ * @param {boolean} shown
+ * @param {boolean} animate false for the boot-time state, which is not a transition
+ * @returns {Promise<void>}
+ */
+function applyReplayTabs(shown, animate) {
+  state.replayTabs = shown;
+  if (!shown && (state.view === 'replays' || state.view === 'islands')) {
+    switchView('plugins');
+  }
+  syncTabsHint(shown);
+  const tabs = refs.segments.filter((item) => item.dataset.view === 'replays' || item.dataset.view === 'islands');
+  return Promise.all(tabs.map((item) => setSegmentShown(item, shown, animate))).then(() => {
+    // The pill's width came from the items, so it has to be measured again once the row is final —
+    // and when the active tab sits to the right of the pair, its slide is what carries the eye.
+    // 滑块宽度来自那些项，所以这一行定型之后必须重新量一次——当前分段在右侧时，它的滑动正是视线跟着走的
+    // 东西。
+    const active = refs.segments.find((item) => item.classList.contains('is-active'));
+    motion.slideIndicator(refs.segmentTrack, active);
+  });
+}
+
+/**
+ * Keep the boot hint in the URL in step with what is on screen.
+ *
+ * <p>The host puts `?tabs=0` there when it starts with the switch off, which is what lets the page
+ * come up correct on its first paint. Toggling the switch later changes the fact, so the URL has to
+ * follow: a reload (the language switch is one) re-runs the host's hint, and a stale one would paint
+ * the tabs for a moment and then fold them away — exactly the flicker the hint exists to prevent.
+ *
+ * 让地址里的首帧提示跟屏幕上的事实保持一致。
+ *
+ * <p>宿主在开关关着启动时会把 `?tabs=0` 写进地址，页面首帧才可能画对。之后拨动开关改变了事实，地址就
+ * 得跟着变：重载（换语言就是一次）会重新采用宿主那条提示，而过期的提示会先画出分段再收走——正是这条
+ * 提示本来要消掉的那一下闪。
+ */
+function syncTabsHint(shown) {
+  const params = new URLSearchParams(window.location.search);
+  if ((params.get('tabs') === '0') === !shown) {
+    return;
+  }
+  if (shown) {
+    params.delete('tabs');
+  } else {
+    params.set('tabs', '0');
+  }
+  const search = params.toString();
+  history.replaceState(null, '', window.location.pathname + (search ? '?' + search : '') + window.location.hash);
+}
+
+/**
+ * Read the switch back and apply it.
+ *
+ * <p>The read is the same one the plugin's own page makes, so an absent field means exactly what it
+ * means there: this plugin is not installed (or predates the field). A switch that cannot be reached
+ * is not allowed to keep two pages folded away — that state has no exit inside the app, so the tabs
+ * stay.
+ *
+ * 读回那颗开关并应用。
+ *
+ * <p>读法与插件自己那一页完全一致，所以"字段不存在"的含义也一致：这个插件没装（或者版本里还没有这个
+ * 字段）。够不着的开关不许把两页一直收着——那个状态在应用里没有出口，所以分段留着。
+ */
+async function loadReplayTabs() {
+  let shown = true;
+  try {
+    const config = await bridge.readPluginSettings(REPLAY_PLUGIN_ID);
+    const values = (config && config.values) || {};
+    if (Object.prototype.hasOwnProperty.call(values, REPLAY_TABS_KEY)) {
+      shown = String(values[REPLAY_TABS_KEY]) !== 'false';
+    }
+  } catch (_) {
+    // A failed read is not a reason to hide two pages.
+    // 读失败不是收起两页的理由。
+    shown = true;
+  }
+  await applyReplayTabs(shown, false);
+}
+
 function switchView(view) {
   // The controller decides whether this is the user navigating or the drag itself switching pages
   // controller 自己判断这是用户在导航，还是拖拽自己在切页
@@ -1312,10 +1683,10 @@ function switchView(view) {
   refs.viewDevices.classList.toggle('is-active', view === 'devices');
   refs.viewLog.classList.toggle('is-active', view === 'log');
   refs.viewPlugins.classList.toggle('is-active', view === 'plugins');
-  refs.viewPluginDetail.classList.toggle('is-active', view === 'plugin-detail');
-  refs.viewStore.classList.toggle('is-active', view === 'store');
   refs.viewReplays.classList.toggle('is-active', view === 'replays');
   refs.viewIslands.classList.toggle('is-active', view === 'islands');
+  refs.viewPluginDetail.classList.toggle('is-active', view === 'plugin-detail');
+  refs.viewStore.classList.toggle('is-active', view === 'store');
   refs.viewSettings.classList.toggle('is-active', view === 'settings');
   refs.viewAbout.classList.toggle('is-active', view === 'about');
   // The process counter and its rescan button belong to the device list; every other page showed a
@@ -1324,9 +1695,14 @@ function switchView(view) {
   refs.toolbarStats.hidden = view !== 'devices';
   // Stay on the current page after a refresh: changing language reloads the whole page, and without the hash it always snaps back to devices
   // 刷新后停在当前页：换语言会整页 reload，不记 hash 就总是弹回设备页
+  // The query string is carried through on purpose: the host puts its boot hints there (`?tabs=0`),
+  // and a bare `#view` would drop them, so the next reload would paint a bar that has to fold itself
+  // again.
+  // 查询串是有意带过去的：宿主把首帧提示放在那里（`?tabs=0`），光写 `#view` 会把它丢掉，下一次重载
+  // 就又得眼睁睁看着分段自己收一遍。
   const hash = '#' + view;
   if (location.hash !== hash) {
-    history.replaceState(null, '', hash);
+    history.replaceState(null, '', location.pathname + location.search + hash);
   }
   for (const item of refs.segments) {
     // A plugin's settings page is a child of the Plugins tab, so that tab stays lit while inside it
@@ -1358,6 +1734,9 @@ function switchView(view) {
   if (view === 'replays' || view === 'islands') {
     void loadMedia(view === 'replays' ? 'replay' : 'island');
   }
+  // The heartbeat poller only runs on the two media pages. Started before the repaint so the very
+  // first paint already knows whether a game is listening.
+  // 心跳轮询只在两个媒体页上跑。在重绘之前启动，这样第一次绘制就知道有没有游戏在听。
   watchMedia(view === 'replays' || view === 'islands');
   if (view === 'settings') {
     void loadSettings();
@@ -1367,12 +1746,42 @@ function switchView(view) {
   }
 }
 
+/**
+ * Scan again, now.
+ *
+ * <p>The scan itself always ran — `inject:list-targets` walks the process table and reads window
+ * titles on every call. What was missing was any evidence of it: the button greyed out for a moment
+ * and, if the answer matched what was already on screen, nothing moved. A counter that does not
+ * change and a list that does not change look exactly like a button that does nothing.
+ *
+ * <p>So the icon turns while it runs and the result is stated afterwards, including the case where
+ * it found the same zero clients as before. The list update still arrives through the pushed
+ * `targets` event, which is what the page has always drawn from.
+ *
+ * 立刻重扫一次。
+ *
+ * <p>扫描本身一直在跑——每次调用 `inject:list-targets` 都会遍历进程表、读窗口标题。缺的是证据：
+ * 按钮灰一下，而如果结果和屏幕上已有的相同，就什么都不会动。数字没变、列表没变，看起来就与"按钮
+ * 什么都没做"一模一样。
+ *
+ * <p>所以运行时图标转起来，结束后把结果说出来，包括"还是零个"这种。列表更新仍由宿主推送的
+ * `targets` 事件送达，页面一直是从那里画的。
+ */
 async function refresh() {
+  if (refs.btnRefresh.classList.contains('is-loading')) {
+    return;
+  }
   refs.btnRefresh.disabled = true;
+  refs.btnRefresh.classList.add('is-loading');
   try {
-    await bridge.listTargets();
+    const targets = await bridge.listTargets();
+    const count = Array.isArray(targets) ? targets.length : 0;
+    toast(refs.toasts, { level: 'info', text: t('toast.rescanned', count) });
+  } catch (error) {
+    toast(refs.toasts, { level: 'error', text: t('toast.rescanFailed', error.message) });
   } finally {
     refs.btnRefresh.disabled = false;
+    refs.btnRefresh.classList.remove('is-loading');
   }
 }
 
@@ -1435,34 +1844,76 @@ function pickModTarget(list) {
     : { pid: null, client: null };
 }
 
-/* ── Plugins page · 插件页 ──────────────────────────────── */
+/* ── Replays & islands page · 回放与岛屿页 ──────────────── */
 
 /**
- * Read the store and repaint the whole page.
- *
- * <p>Every action (toggle, config write, import, remove) ends here rather than patching the grid in
- * place: the store is the source of truth, and a card that disagrees with its own folder is worse
- * than a repaint.
- *
- * 读仓库并整页重画。
- *
- * <p>每个动作（开关、写配置、导入、删除）都以这里收尾，而不是就地改网格：仓库才是事实来源，
- * 一个和自己目录对不上的格子比重画一次更糟。
+ * Which kind the open media page shows.
+ * 当前打开的是哪一类媒体页。
  */
-/* ── Replays & islands · 回放与岛屿 ────────────────────────────── */
-
 function mediaKind() {
   return state.view === 'islands' ? 'island' : 'replay';
 }
 
+/**
+ * Read one kind's folder plus the game heartbeat, then repaint.
+ *
+ * <p>Both answers arrive in one round trip on purpose: the list and the "is a game listening" chip
+ * must describe the same instant. Fetching them one after the other lets a game close between the
+ * two, and the page then shows files with a "connected" chip that is already false.
+ *
+ * 读一类目录，同时读游戏心跳，然后重绘。
+ *
+ * <p>两个答案故意一次取回：列表和"有没有游戏在听"那个标签必须描述同一瞬间。分两次取的话，两次之间
+ * 游戏可能已经关掉，页面就会显示一堆文件配一个其实已经不成立的"已连接"。
+ */
 async function loadMedia(kind) {
-  const [data, game] = await Promise.all([bridge.media.list(kind), bridge.media.game()]);
-  state.media[kind] = data && data.ok ? data : { installed: false, items: [] };
-  state.media.game = game || null;
+  try {
+    const [data, game] = await Promise.all([bridge.media.list(kind), bridge.media.game()]);
+    state.media[kind] = data && data.ok ? data : { installed: false, items: [] };
+    state.media.game = game || null;
+  } catch (error) {
+    // A rejected channel (host gone, folder unreadable) still has to leave the page in a state the
+    // user can read. Without this the previous content stays on screen and the timer keeps retrying
+    // against the same failure, which looks like a frozen page.
+    // 通道被拒（宿主没了、目录读不了）也必须让页面停在一个能读的状态。没有这一层，屏幕上是上一次的
+    // 内容，而定时器会一直对着同一个失败重试，看起来就像页面卡住了。
+    state.media[kind] = { installed: true, items: [] };
+    toast(refs.toasts, { level: 'error', text: t('media.error', error.message) });
+  }
+  /*
+   * Repaint only when the payload actually changed.
+   *
+   * This runs on a four-second timer, and `renderMedia` rebuilds the entire list. Rebuilding a list
+   * that is byte-for-byte the one already on screen throws away hover, focus and - the reported
+   * symptom - any open `<select>` popup: a native picker is an OS-level layer anchored to the
+   * element, so removing the element closes the popup. From the outside that looks like "the menu
+   * closed itself and I had to click again", and it happened "sometimes" because it depended on how
+   * close to the next tick you opened it.
+   *
+   * `game` is `{installed, running, inWorld}` - three booleans, no timestamp - so a game that is
+   * merely sitting there does not change the stamp on its own.
+   *
+   * 只在内容真的变了时才重绘。
+   *
+   * 这里是四秒一次的定时器，而 `renderMedia` 会重建整个列表。重建一份和屏幕上一模一样的列表，会
+   * 把 hover、focus 以及正打开着的 `<select>` 弹层一起扔掉——原生弹层是锚在元素上的系统层，元素被
+   * 删掉，弹层就关。从外面看就是"菜单自己没了，得再点一次"；之所以是"有时候"，取决于你点开它时
+   * 离下一次刷新有多近。
+   *
+   * `game` 是 `{installed, running, inWorld}` 三个布尔、没有时间戳，所以游戏只是坐在那儿并不会
+   * 让指纹自己变。
+   */
+  const stamp = JSON.stringify([state.media[kind], state.media.game]);
+  if (stamp === state.media.stamp[kind]) {
+    return;
+  }
+  state.media.stamp[kind] = stamp;
   paintMedia(kind);
 }
 
 function paintMedia(kind) {
+  // A late answer for the page the user already left must not paint over the new one.
+  // 用户已经离开那一页之后才到的回答，不能盖住新页面。
   if (mediaKind() !== kind || (state.view !== 'replays' && state.view !== 'islands')) {
     return;
   }
@@ -1471,9 +1922,47 @@ function paintMedia(kind) {
   renderMedia(host, kind, data, state.media.game, mediaHandlers(kind));
 }
 
-/* While a media page is open, follow the game's heartbeat (and new recordings) every few seconds.
-   Skipped while the user is typing a new name, which a repaint would throw away. */
-/* 媒体页打开期间每几秒跟一次游戏心跳（以及新录下的回放）。用户正在输入新名字时跳过，重绘会把它丢掉。 */
+/**
+ * Follow the game's heartbeat while a media page is open.
+ *
+ * <p>Four seconds: the plugin rewrites its heartbeat several times a second, but nothing here is
+ * interactive — the only thing that changes on its own is "did a game start or stop", and a number
+ * that appears within four seconds reads as immediate. Skipped while a name is being edited or the
+ * search box has focus, because the repaint would throw the typed text away.
+ *
+ * 媒体页打开期间跟一下游戏心跳。
+ *
+ * <p>四秒一次：插件每秒会重写好几次心跳，但这里没有任何交互——自己会变的只有"游戏开了还是关了"，
+ * 四秒内出现就和立刻出现一样。改名输入框正在编辑、或搜索框有焦点时跳过，重绘会把刚打的字扔掉。
+ */
+/**
+ * True while the page holds something a repaint would destroy.
+ *
+ * <p>Two obvious cases - a name being typed, a search box with focus. The third is a native
+ * `<select>` popup: it is an OS-level layer anchored to the element, so the four-second refresh
+ * removing that element closes the popup mid-choice. `:open` is the honest test; an engine that does
+ * not know the pseudo-class falls back to focus, which at worst costs one skipped refresh after the
+ * menu closes and nothing else.
+ *
+ * 页面里有什么东西一重绘就会毁掉时返回真。
+ *
+ * <p>两种明显情况——正在输入的名字、有焦点的搜索框。第三种是原生 `<select>` 弹层：它是锚在元素上的
+ * 系统层，四秒一次的刷新把那个元素删掉，弹层会在你挑到一半时关掉。`:open` 是诚实的判据；不认这个
+ * 伪类的引擎退回 focus，最坏也只是菜单关掉之后多跳过一轮刷新。
+ */
+function mediaBusy() {
+  const active = document.activeElement;
+  if (active && active.classList && (active.classList.contains('media__rename')
+    || active.classList.contains('media__search'))) {
+    return true;
+  }
+  try {
+    return !!document.querySelector('select:open');
+  } catch (unknownPseudoClass) {
+    return !!(active && active.tagName === 'SELECT');
+  }
+}
+
 function watchMedia(on) {
   window.clearInterval(state.media.timer);
   state.media.timer = 0;
@@ -1481,38 +1970,100 @@ function watchMedia(on) {
     return;
   }
   state.media.timer = window.setInterval(() => {
-    const active = document.activeElement;
-    if (active && active.classList && active.classList.contains('media__rename')) {
-      return;
-    }
-    if (active && active.classList && active.classList.contains('media__search')) {
+    if (mediaBusy()) {
       return;
     }
     void loadMedia(mediaKind());
   }, 4000);
 }
 
+/**
+ * The sentence a failed media call deserves, from the code the host sent.
+ *
+ * <p>The host used to answer with one English string, so a network failure on a Chinese screen read
+ * `失败：Could not publish replay: … Connect error: connection timed out` — the cause named in a
+ * language the user may not read, and no hint about what to check. A code lets each failure say what
+ * it means, and anything unrecognised still falls back to the host's own detail so no information is
+ * lost when a new code appears.
+ *
+ * 一次失败的媒体调用该得到的那句话，按宿主发来的码取。
+ *
+ * <p>宿主以前只回一个英文字符串，于是中文界面上的网络失败读作
+ * `失败：Could not publish replay: … Connect error: connection timed out`——成服用用户未必读得懂的语言
+ * 写着，还不说要检查什么。有了码，每种失败都能说清自己的意思；认不出来的码仍然回落到宿主给的细节，
+ * 这样新码出现时信息也不会丢。
+ */
+function mediaErrorText(result) {
+    const code = (result && result.code) || '';
+    // Rename, keep, delete and import answer with `{ok:false, error}` and no code. They keep the plain
+    // wrapper they always had: putting "network request failed" in front of "invalid file name" would
+    // name a cause that is not the cause.
+    // 改名、收藏、删除、导入回的是 `{ok:false, error}`，没有码。它们保留原来那个朴素包装：在"文件名不合法"
+    // 前面加上"网络请求失败"，等于报了一个不是原因的成因。
+    if (!code) {
+        return t('media.error', (result && result.error) || '');
+    }
+    if (code === 'http' || code === 'httpAuth' || code === 'httpServer') {
+        // The status itself stays in the host's detail, which goes to the log; a sentence the user can
+        // act on does not need the number in it.
+        // 状态码本身留在宿主给的细节里（进日志）；一句用户能据此行动的话不需要把这个数字放进去。
+        return t('media.err.' + code);
+    }
+    const named = {
+        timeout: 'media.err.timeout',
+        dns: 'media.err.dns',
+        connect: 'media.err.connect',
+        proxy: 'media.err.proxy',
+        'too-large': 'media.err.tooLarge',
+        'bad-response': 'media.err.badResponse',
+        missing: 'media.err.missing',
+        'invalid-file': 'media.err.invalidFile',
+        'http-busy': 'media.err.httpBusy'
+    }[code];
+    if (named) {
+        return t(named);
+    }
+    // No code, or one this build has never heard of: show the host's detail rather than a generic
+    // apology, because a specific untranslated sentence still tells the user more than "failed".
+    // 没有码，或这是一个本构建没听过的码：显示宿主给的细节而不是一句泛泛的道歉，因为一句具体但没翻译的
+    // 话仍然比"失败了"更有信息量。
+    return t('media.err.network', (result && result.error) || t('media.err.http', '?'));
+}
+
 function mediaHandlers(kind) {
   const fail = (result) => {
     if (result && result.ok === false) {
-      toast(refs.toasts, { level: 'error', text: t('media.error', result.error || '') });
+      toast(refs.toasts, { level: 'error', text: mediaErrorText(result) });
       return true;
     }
     return false;
   };
-  const publishReplay = async (item, copyLink) => {
-    if (state.media.sharing.has(item.file)) return;
+  // Uploading twice from the same card is refused here rather than in the host: the second click
+  // would start a second upload of a file that is already travelling.
+  // 同一张卡重复上传在这里拦，而不是交给宿主：第二次点击只会让同一份文件再传一遍。
+  const publish = async (item, copyLink) => {
+    if (state.media.sharing.has(item.file)) {
+      return;
+    }
     state.media.sharing.add(item.file);
     paintMedia(kind);
     try {
       const result = await bridge.media.share(item.file);
-      if (fail(result)) return;
+      if (fail(result)) {
+        return;
+      }
       if (!copyLink) {
         toast(refs.toasts, { level: 'success', text: t('media.webOpened') });
         return;
       }
       let copied = false;
-      try { await navigator.clipboard.writeText(result.url); copied = true; } catch (_) {}
+      try {
+        await navigator.clipboard.writeText(result.url);
+        copied = true;
+      } catch (_) {
+        // Clipboard can be refused; the link is already open in the browser, so say that instead.
+        // 剪贴板可能被拒；链接已经在浏览器里打开了，那就换个说法。
+      }
       toast(refs.toasts, { level: 'success', text: t(copied ? 'media.shared' : 'media.sharedOpen') });
     } catch (error) {
       toast(refs.toasts, { level: 'error', text: t('media.error', error.message) });
@@ -1522,11 +2073,14 @@ function mediaHandlers(kind) {
     }
   };
   return {
-    filter: state.media.filter,
+    filter: state.mediaQuery[kind],
     onFilter(text) {
-      state.media.filter = text;
+      state.mediaQuery[kind] = text;
       paintMedia(kind);
-      const search = refs.viewReplays.querySelector('.media__search');
+      // The repaint replaced the input, so focus and the caret have to be put back by hand —
+      // otherwise typing one character ends the search.
+      // 重绘把输入框换掉了，焦点和光标位置得手动放回去——否则打一个字搜索就结束。
+      const search = (kind === 'replay' ? refs.viewReplays : refs.viewIslands).querySelector('.media__search');
       if (search) {
         search.focus();
         search.setSelectionRange(text.length, text.length);
@@ -1564,15 +2118,72 @@ function mediaHandlers(kind) {
         await loadMedia(kind);
       }
     },
+    // One call for the whole selection, then one re-list. The loop used to live here with one IPC
+    // round trip per file, which is cheap while the window is being painted and slow when Chromium
+    // throttles it — twenty files took either an instant or five seconds for no reason the user could
+    // see. The page is re-listed afterwards, so the rows that remain are exactly the files on disk:
+    // a delete that failed (still open in the game) is still there, and a delete that worked is gone.
+    // 整个选择一次调用，然后重新列一次。循环原来在这里，每个文件一次 IPC 往返——窗口正在绘制时很便宜，
+    // 被 Chromium 节流时很慢，于是同样二十个文件有时一瞬、有时五秒，用户看不出任何理由。之后重新列一遍，
+    // 于是留下的行就是磁盘上真实的文件：删失败的（游戏还占着）还在，删成功的没了。
+    async protectMany(items, on) {
+      const result = await bridge.media.protectMany(items.map((item) => item.file), on);
+      await loadMedia(kind);
+      if (!result || result.ok === false) {
+        toast(refs.toasts, { level: 'error', text: t('media.error', firstError(result)) });
+      }
+    },
+    async removeMany(items) {
+      if (!items.length) {
+        return false;
+      }
+      const confirmed = await openModal({
+        title: t('media.deleteManyTitle', items.length),
+        body: t('media.deleteManyBody', items.length),
+        okText: t('media.deletePicked'),
+        cancelText: t('plugin.cancel'),
+        tone: 'danger'
+      });
+      if (!confirmed) {
+        return false;
+      }
+      const result = await bridge.media.removeMany(kind, items.map((item) => item.file));
+      await loadMedia(kind);
+      if (!result || result.ok === false) {
+        const failed = (result && result.failed && result.failed.length) || 0;
+        toast(refs.toasts, {
+          level: 'error',
+          text: t('media.deleteManyFailed', failed, firstError(result))
+        });
+        return false;
+      }
+      return true;
+    },
     reveal(item) {
-      void bridge.media.reveal(kind, item ? item.file : '');
+      // The host used to answer `{ok: true}` unconditionally, so a reveal that opened the wrong folder
+      // — or nothing at all — looked identical to one that worked. It now reports a code, and the two
+      // cases worth telling the user about get a sentence: the file is gone (its folder was opened
+      // instead), or the location could not be opened at all.
+      // 宿主以前无条件回 `{ok: true}`，所以"打开了错误的目录"和"什么都没打"看起来与成功一模一样。现在
+      // 它会回一个码，两种值得告诉用户的情况各有一句话：文件不在了（已改开它的目录），或者这个位置根本
+      // 打不开。
+      const opening = item ? bridge.media.reveal(kind, item.file) : bridge.media.reveal(kind, '');
+      void Promise.resolve(opening).then((result) => {
+        if (!result || result.ok !== false) {
+          return;
+        }
+        const text = result.code === 'missing' ? t('media.reveal.missing') : t('media.reveal.failed');
+        toast(refs.toasts, { level: 'info', text });
+      }).catch(() => {
+        toast(refs.toasts, { level: 'info', text: t('media.reveal.failed') });
+      });
     },
     sharing: state.media.sharing,
     async share(item) {
-      return publishReplay(item, true);
+      await publish(item, true);
     },
     async webViewer(item) {
-      return publishReplay(item, false);
+      await publish(item, false);
     },
     async importFile() {
       const result = await bridge.media.importFile(kind);
@@ -1587,6 +2198,20 @@ function mediaHandlers(kind) {
   };
 }
 
+/* ── Plugins page · 插件页 ──────────────────────────────── */
+
+/**
+ * Read the plugin store and repaint the grid.
+ *
+ * <p>Every action (toggle, config write, import, remove) ends here rather than patching the grid in
+ * place: the store is the source of truth, and a card that disagrees with its own folder is worse
+ * than a repaint.
+ *
+ * 读仓库并整页重画。
+ *
+ * <p>每个动作（开关、写配置、导入、删除）都以这里收尾，而不是就地改网格：仓库才是事实来源，
+ * 一个和自己目录对不上的格子比重画一次更糟。
+ */
 async function loadPlugins() {
   try {
     const snapshot = await bridge.listPlugins();
@@ -1674,15 +2299,43 @@ function paintPluginDetail() {
  * @param {object} plugin described plugin whose page is open · 页面打开的那个插件
  */
 async function paintPluginConfig(plugin) {
+  /*
+   * Everything this page says instead of drawing rows goes through one shape: a dashed box with a
+   * title and a sentence. A bare text node inside a panel reads as "the page broke halfway"; a box
+   * reads as "there is nothing here, on purpose". The right-hand card is always built now, so this
+   * function is the only thing that decides what fills it.
+   *
+   * 这一页所有"没有行可画"的情况都走同一个形状：虚线框 + 标题 + 一句话。面板里孤零零一段文本读起来
+   * 像"页面画到一半坏了"，一个框读起来才是"这里空着，是有意的"。右卡现在总会建出来，所以填什么完全由
+   * 这个函数决定。
+   */
+  const body = document.getElementById('pluginConfigBody');
+  const emptyBox = (titleKey, descKey) => {
+    if (!body) {
+      showPageNotice(t('plugin.configSlotMissing'));
+      return;
+    }
+    body.replaceChildren();
+    const box = document.createElement('div');
+    box.className = 'settings-empty-box';
+    const title = document.createElement('p');
+    title.className = 'settings-empty-title';
+    title.textContent = t(titleKey);
+    const desc = document.createElement('p');
+    desc.className = 'settings-empty-desc';
+    desc.textContent = t(descKey);
+    box.append(title, desc);
+    body.append(box);
+  };
+
   if (!plugin.hasConfig) {
-    showPageNotice(t('plugin.noConfig'));
+    emptyBox('plugin.noConfigTitle', 'plugin.noConfig');
     return;
   }
-  // No element means the page itself never got a settings slot — a bug here used to leave the whole
+  // No element means the page itself never got a settings slot - a bug here used to leave the whole
   // page empty, so say so instead of returning into a blank screen
   // 拿不到元素说明页面根本没建出设置插槽——这里的 bug 曾让整页空白，所以要说一句，
   // 而不是安静地 return 掉一片空白
-  const body = document.getElementById('pluginConfigBody');
   if (!body) {
     showPageNotice(t('plugin.configSlotMissing'));
     return;
@@ -1691,8 +2344,7 @@ async function paintPluginConfig(plugin) {
   try {
     config = await bridge.readPluginSettings(plugin.id);
   } catch (error) {
-    body.replaceChildren();
-    body.append(document.createTextNode(t('plugin.configUnavailable')));
+    emptyBox('plugin.configUnavailableTitle', 'plugin.configUnavailable');
     return;
   }
   // The read is asynchronous; the user can open another plugin's page (or go back) while it runs.
@@ -1703,10 +2355,9 @@ async function paintPluginConfig(plugin) {
     return;
   }
   if (!config || !Array.isArray(config.fields) || config.fields.length === 0) {
-    // A slot exists but the plugin declared nothing: one sentence, not a blank panel.
-    // 槽建出来了但插件什么都没声明：一句话，而不是一个空白面板。
-    body.replaceChildren();
-    body.append(document.createTextNode(t('plugin.noConfig')));
+    // A slot exists but the plugin declared nothing: a boxed statement, not a blank panel.
+    // 槽建出来了但插件什么都没声明：一个框起来的说明，而不是一块空白面板。
+    emptyBox('plugin.noConfigTitle', 'plugin.noConfig');
     return;
   }
   const rows = document.createElement('div');
@@ -1715,10 +2366,20 @@ async function paintPluginConfig(plugin) {
   settingsView.renderModSettings(rows, config.fields, config.values, (key, value) => {
     void onPluginModChange(plugin.id, key, value);
   }, (field, trigger) => {
-    // Action rows carry their own id so a second one can be added later without touching this
-    // 动作行自带 id，以后再加一个也不用改这里
-    if (field.action === 'hudJoystick') {
+    // Action rows carry their own id so a second one can be added later without touching this.
+    // `modPath` has two: reveal the file, or point the launcher at another one. Both used to be
+    // somewhere else — "mod config" was a folder shortcut in the launcher's own settings, left over
+    // from before BridgeTap was split into a launcher and a plugin.
+    // 动作行自带 id，以后再加一个也不用改这里。`modPath` 有两个：在目录里选中那个文件，或者把启动器
+    // 指到另一个。这两件事原来都在别处——"模组配置"曾是启动器自己设置里的目录快捷入口，是 BridgeTap
+    // 拆成启动器 + 插件之前的遗留。
+    const action = trigger && trigger.dataset ? trigger.dataset.action : field.action;
+    if (action === 'hudJoystick') {
       openHudPanel(trigger);
+    } else if (action === 'modPathOpen') {
+      void openModConfigFile();
+    } else if (action === 'modPath') {
+      void relocateModConfig();
     }
   });
 }
@@ -1751,6 +2412,13 @@ async function onPluginModChange(pluginId, key, value) {
         level: 'error',
         text: (result && result.error) || t('toast.modWriteFailed')
       });
+    } else if (pluginId === REPLAY_PLUGIN_ID && key === REPLAY_TABS_KEY) {
+      // The switch is the one setting that reaches outside its own page: it owns two tabs on the
+      // shell. Applied only after the write lands, so what is on screen and what is on disk agree
+      // even when the file is read-only and the write is refused.
+      // 这颗开关是唯一一个伸到自己页面之外去的设置：它管着外框上的两个分段。写完才应用，于是即使文件
+      // 只读、写入被拒，屏幕上的和磁盘上的也仍然一致。
+      void applyReplayTabs(value !== false && value !== 'false', true);
     }
   } catch (error) {
     toast(refs.toasts, {
@@ -1813,7 +2481,15 @@ async function togglePlugin(id, on) {
         toast(refs.toasts, { level: 'info', text: notice });
       }
     }
+    // Keep the switch's DOM node alive so its transition can run. Reloading the grid here would
+    // replace the very element that is mid-animation.
+    // 保住这个开关的 DOM 节点，过渡才动得起来。这里重载网格，等于把正在动的那颗元素换掉。
+    if (plugin) plugin.enabled = on;
+    pluginsView.patchToggle(refs.pluginsGrid, id, on);
+    return;
   }
+  // Refused: the list on screen may now disagree with disk, so rebuild it from the truth.
+  // 被拒：屏幕上的列表可能已经和磁盘不一致，从真实状态重建。
   await loadPlugins();
 }
 
@@ -1865,6 +2541,14 @@ function importErrorText(result) {
   }
   if (/too large/i.test(raw)) {
     return t('plugin.err.tooLarge');
+  }
+  // Replacing a build the game has loaded: the host could not move it out of the way, so nothing was
+  // changed and the old version still works. Worth its own sentence — "install failed" would read as
+  // if the new jar were broken.
+  // 替换一个游戏已经加载的构建：宿主挪不开它，所以什么都没变、旧版本照常工作。值得单独一句——
+  // 说"安装失败"会让人以为新 jar 是坏的。
+  if (/^in use:/i.test(raw)) {
+    return t('plugin.err.inUse');
   }
   // No descriptor, an archive that will not open, a descriptor that will not parse: one sentence.
   // 没有描述符、归档打不开、描述符解析不了：一句话。
@@ -1956,6 +2640,67 @@ function readFileBase64(file) {
 }
 
 /**
+ * Which media kind a file name belongs to, or '' when it is not a media file.
+ * 文件名对应哪一类媒体，不是媒体文件时返回 ''。
+ */
+function mediaKindOfFile(name) {
+  if (/\.btreplay$/i.test(name)) {
+    return 'replay';
+  }
+  if (/\.btisland$/i.test(name)) {
+    return 'island';
+  }
+  return '';
+}
+
+/**
+ * Import a dropped replay or island through the bytes channel.
+ *
+ * <p>Same reason the plugin jar goes through bytes: WebView2 hands the page a `File`, not a path.
+ * The file is read here and the host parks it in its own staging folder before running the ordinary
+ * import — which is what re-checks that a `.btreplay` really is a zip with a recording, so dragging
+ * an empty file with the right extension cannot become an unplayable entry.
+ *
+ * <p>The page switches to the matching tab afterwards. Without that the drop looks like nothing
+ * happened: the file lands in a folder the user is not looking at.
+ *
+ * 用字节通道导入拖进来的回放或岛屿。
+ *
+ * <p>与插件 jar 走字节是同一个原因：WebView2 交给页面的是 `File`，不是路径。这里读出文件，宿主把它
+ * 停到自己的暂存目录，再走普通导入流程——那一步会重新确认 `.btreplay` 确实是带录像的 zip，所以拖进来
+ * 一个扩展名对、内容是空的文件不会变成一个放不了的条目。
+ *
+ * <p>导入完切到对应的标签页。不切的话这次拖放看起来什么都没发生：文件落在用户没在看的那一页。
+ *
+ * @param {File} file
+ * @param {'replay'|'island'} kind
+ */
+async function importDroppedMedia(file, kind) {
+  let data = '';
+  try {
+    data = await readFileBase64(file);
+  } catch (_) {
+    data = '';
+  }
+  if (!data) {
+    toast(refs.toasts, { level: 'error', text: t('media.error', t('media.unreadable')) });
+    return;
+  }
+  const result = await bridge.media.importBytes(kind, String(file.name || ''), data);
+  if (result && result.ok === false) {
+    toast(refs.toasts, { level: 'error', text: t('media.error', result.error || '') });
+    return;
+  }
+  const view = kind === 'replay' ? 'replays' : 'islands';
+  if (state.view !== view) {
+    switchView(view);
+  } else {
+    await loadMedia(kind);
+  }
+  toast(refs.toasts, { level: 'success', text: t('media.importedOk') });
+}
+
+/**
  * Install a dropped file by its bytes.
  *
  * <p>WebView2 does not expose an absolute path for a dropped `File` — `File.path` was an Electron
@@ -1973,6 +2718,11 @@ function readFileBase64(file) {
  */
 async function importDroppedFile(file) {
   const name = String((file && file.name) || '');
+  const media = mediaKindOfFile(name);
+  if (media) {
+    await importDroppedMedia(file, media);
+    return;
+  }
   if (!/\.jar$/i.test(name)) {
     toast(refs.toasts, { level: 'error', text: t('plugin.err.notJar') });
     return;
@@ -2024,18 +2774,86 @@ async function importDroppedFile(file) {
 const storeState = {
   status: 'loading',
   items: [],
+  /**
+   * Release tags, keyed by the link they were asked about. Filled after the list is on screen —
+   * one request per plugin, each with its own short timeout, so a repository that has gone away
+   * costs one card its version line and nothing else.
+   *
+   * 发行版标签，按被问到的链接索引。列表上屏之后才填——每个插件一次请求、各有自己的短超时，所以一个
+   * 已经不存在的仓库只让一张卡片丢掉版本行，别的什么都不影响。
+   */
+  versions: new Map(),
+  /**
+   * The install in flight, or null.
+   *
+   * <p>Kept here rather than in the card because it outlives a repaint: the version pass can land
+   * while a download is running, and the rebuild has to find the same numbers again.
+   *
+   * 正在进行的那次安装，或 null。
+   *
+   * <p>放在这里而不是卡片里，因为它要活过一次重绘：下载还在跑的时候版本那一轮可能刚好回来，重建后的
+   * 卡片得重新拿到同一组数字。
+   */
+  progress: null,
   error: '',
   detail: '',
   sample: '',
   installingId: '',
-  installed: new Set(),
   token: 0
 };
 
+/**
+ * Which catalogue entries are already on disk, keyed by entry class.
+ *
+ * <p>Derived, never remembered. The page used to keep a set of "ids I installed this session", which
+ * survived an uninstall and made a deleted plugin still read "已安装" on the next visit. The plugin
+ * list is the only thing that knows what is installed, and it is re-read every time the store opens.
+ *
+ * <p>The key is `entry`, not the name or the folder: the folder is the descriptor's `id`, which a
+ * plugin may change, and the name is a label two authors can share.
+ *
+ * 目录里哪些条目已经在磁盘上，按入口类索引。
+ *
+ * <p>是算出来的，从不记忆。这个页面原来自留一个"我这个会话装过哪些 id"的集合，它能活过卸载，于是
+ * 被删掉的插件下一次访问仍显示"已安装"。只有插件列表知道装了什么，而它每次打开商店都会重读。
+ *
+ * <p>键是 `entry`，不是名字也不是目录：目录名是描述符的 `id`，插件可以改；名字则是两个作者都能用的标签。
+ */
+function installedEntries() {
+  const map = new Map();
+  for (const plugin of state.plugins || []) {
+    const entry = String(plugin.entry || '').trim();
+    if (entry && !plugin.broken) {
+      map.set(entry, plugin);
+    }
+  }
+  return map;
+}
+
 function paintStore() {
-  renderStore(refs.storeBody, storeState, {
+  // The installed map is passed *inside* the model: `renderStore` reads `model.installed`, and
+  // handing it in the handlers argument instead would leave every card reading "not installed" —
+  // silently, since nothing throws when a map is missing.
+  // 已安装映射是放在 model 里传进去的：`renderStore` 读的是 `model.installed`，塞进 handlers 参数会让
+  // 每张卡片都读成"未安装"——而且是静默的，因为少一个映射并不会抛异常。
+  // The launcher's own version rides in the model, because a card may need it to decide whether it
+  // can be installed at all. `state.version` is what the about page shows and what the updater
+  // compares against, so it is the one number that must agree with itself.
+  // 启动器自己的版本随 model 一起进去，因为卡片可能需要它来决定能否安装。`state.version` 正是"关于"页
+  // 显示的、更新器比对的那一个，所以它必须是那个自洽的数字。
+  renderStore(refs.storeBody, {
+    ...storeState,
+    installed: installedEntries(),
+    launcherVersion: state.version || ''
+  }, {
     onInstall: (item) => {
-      void installFromStore(item);
+      void installFromStore(item, 'install');
+    },
+    onUpdate: (item) => {
+      void installFromStore(item, 'update');
+    },
+    onRemove: (item) => {
+      void removeFromStore(item);
     },
     onRetry: () => {
       void loadStore(true);
@@ -2045,23 +2863,223 @@ function paintStore() {
 }
 
 /**
- * Fetch the catalogue, unless it is already in hand.
+ * How long the finished bar is held before the foot comes back, and how long the swap takes.
  *
- * <p>`loaded` is a flag rather than "did items come back": an empty store is a successful read, and
- * re-fetching it every time the page opens would turn "nobody has published anything yet" into a
- * request per visit.
+ * <p>Long enough to read "100% · 2.8 MB", short enough that the button returning does not feel like
+ * a separate event. The swap itself uses the same 220 ms the cards use everywhere else.
  *
- * 取目录，除非已经在手上。
+ * 完成后的进度条停留多久，以及互换本身多长。
  *
- * <p>用 `loaded` 这个标记而不是"拿到了条目吗"：空商店是一次成功的读取，每次打开都重取会把
- * "还没人发布"变成每次访问一次请求。
+ * <p>够读完"100% · 2.8 MB"，又短到按钮回来不像另一件事。互换用卡片在别处统一的 220 毫秒。
  */
-async function loadStore(force) {
-  if (storeState.loaded && !force) {
-    paintStore();
+const STORE_PROGRESS = { hold: 700, fade: 240 };
+
+/** The three numbers the card shows, already formatted. · 卡片要显示的三组数字，已格式化。 */
+function storeProgressView(progress) {
+  return progressView(progress, formatBytes, t('store.installedShort'));
+}
+
+/**
+ * Write the current progress into the card that is already on screen.
+ *
+ * <p>Direct DOM writes, not `paintStore()`: this runs ten times a second, and rebuilding the grid
+ * that often would restart every CSS transition on the page — including the one animating the bar.
+ *
+ * <p>It also re-arms the card's phase. A repaint during the download (the version pass landing, say)
+ * produces a fresh element with no phase attribute, and without this the bar would silently go back
+ * to being invisible while the numbers kept updating.
+ *
+ * 把当前进度写进已经在屏幕上的那张卡片。
+ *
+ * <p>直接写 DOM，不走 `paintStore()`：这东西每秒跑十次，那个频率重建网格会重启页面上每一条 CSS 过渡
+ * ——包括正在动那根进度条的那一条。
+ *
+ * <p>它同时会把卡片的 phase 补回去。下载过程中的一次重绘（比如版本那一轮回来了）产生的新元素没有 phase
+ * 属性，没有这一步，进度条会悄悄变回不可见，而数字还在更新。
+ */
+function paintStoreProgress() {
+  const progress = storeState.progress;
+  if (!progress) {
     return;
   }
+  const card = refs.storeBody.querySelector('.scard[data-id="' + progress.id + '"]');
+  if (!card) {
+    return;
+  }
+  if (card.dataset.phase !== 'downloading') {
+    card.dataset.phase = 'downloading';
+  }
+  const box = card.querySelector('.scard__progress');
+  if (!box) {
+    return;
+  }
+  const view = storeProgressView(progress);
+  const bar = box.querySelector('.scard__bar');
+  if (bar) {
+    bar.classList.toggle('is-unknown', !view.known);
+    const fill = bar.querySelector('i');
+    if (fill) {
+      fill.style.width = view.known ? (view.percent || '0%') : '';
+    }
+  }
+  box.classList.toggle('is-done', progress.phase === 'done');
+  const pct = box.querySelector('.scard__pct');
+  const size = box.querySelector('.scard__size');
+  const speed = box.querySelector('.scard__speed');
+  if (pct) {
+    pct.textContent = progress.phase === 'done' ? t('store.installedShort') : view.percent;
+  }
+  if (size) {
+    size.textContent = view.size;
+  }
+  if (speed) {
+    speed.textContent = view.speed;
+  }
+}
+
+/**
+ * One progress event from the host.
+ *
+ * <p>Speed is computed here rather than in the host: it is a property of *how often the page hears
+ * about bytes*, not of the transfer, and the host throttles those events to ten a second. Smoothed
+ * with an exponential average so a stalled chunk does not make the number bounce between 0 and 8 MB/s.
+ *
+ * 一条来自宿主的进度事件。
+ *
+ * <p>速度在这里算而不是在宿主：它是"页面多久听说一次字节"的属性，不是传输的属性，而宿主把这些事件
+ * 限流到每秒十次。用指数平均平滑，免得一个卡住的分块让数字在 0 与 8 MB/s 之间跳。
+ */
+function onStoreProgress(payload) {
+  const progress = storeState.progress;
+  if (!progress || progress.phase !== 'downloading') {
+    return;
+  }
+  const received = Number(payload && payload.received) || 0;
+  const total = Number(payload && payload.total) || 0;
+  if (total > 0) {
+    progress.total = total;
+  }
+  const sample = sampleSpeed(progress, received, performance.now());
+  progress.speed = sample.speed;
+  progress.sample = sample.sample;
+  progress.sampledAt = sample.sampledAt;
+  progress.received = Math.max(received, progress.received);
+  paintStoreProgress();
+}
+
+/** Put the card into download mode, after it has been painted once without it. · 把卡片切到下载态。 */
+function armStoreProgress(id) {
+  storeState.progress = {
+    id,
+    received: 0,
+    total: 0,
+    speed: 0,
+    phase: 'downloading',
+    sampledAt: performance.now(),
+    sample: 0
+  };
+  paintStore();
+  // The layout has to be flushed while the card is still in its "no phase" state, and only then may
+  // the phase change. Reading offsetHeight is what forces that flush: without it the insertion and
+  // the attribute land in the same style recalculation, the browser never sees the old state, and the
+  // swap is a cut. (A `requestAnimationFrame` is not enough here — it still runs before the first
+  // style resolution of a freshly inserted node.)
+  // 必须在卡片还是"没有 phase"的状态下先把布局算出来，然后才允许改 phase。读一次 offsetHeight 就是
+  // 逼它算：没有这一步，插入与改属性落在同一次样式计算里，浏览器从没见过旧状态，互换就是硬切。
+  // （`requestAnimationFrame` 在这里不够——它仍然跑在一个刚插入的节点的第一次样式解析之前。）
+  void refs.storeBody.offsetHeight;
+  paintStoreProgress();
+}
+
+/**
+ * End the download state and give the foot back.
+ *
+ * <p>The swap is animated on the live element, then the grid is repainted. Repainting first would
+ * replace the node with one that is already in its final state — a cut, not a fade.
+ *
+ * 结束下载态，把那一行还回去。
+ *
+ * <p>互换是在**活着的元素**上做的，做完才重绘网格。先重绘等于换上一个已经是最终状态的新节点——那是硬切，
+ * 不是淡入。
+ */
+async function endStoreProgress() {
+  const progress = storeState.progress;
+  if (!progress) {
+    return;
+  }
+  const card = refs.storeBody.querySelector('.scard[data-id="' + progress.id + '"]');
+  if (card) {
+    card.dataset.phase = 'idle';
+  }
+  await new Promise((resolve) => window.setTimeout(resolve, STORE_PROGRESS.fade));
+  storeState.progress = null;
+}
+
+/**
+ * Ask for the latest release of everything the catalogue listed.
+ *
+ * <p>Runs after the list is painted, never before it: the catalogue is one request and these are one
+ * per plugin, and a store that waits for all of them shows nothing for as long as the slowest
+ * repository takes — or forever, if one of them hangs.
+ *
+ * <p>`token` is the same guard the catalogue uses. A pass that finishes after the user pressed
+ * "刷新" must not write into the newer list, whose links may be a different set.
+ *
+ * 为目录里列出的每一项问一次最新发行版。
+ *
+ * <p>在列表画出来之后才跑，绝不提前：目录是一次请求，而这是一项一个请求；一个要等齐全的商店，在"最慢的
+ * 那个仓库"上要花多久就空着多久——如果其中有一个永远不回应，就是永远空着。
+ *
+ * <p>`token` 与目录那次用的是同一个守卫。在用户按下"刷新"之后才回来的一轮，不许写进更新的那份列表——
+ * 后者的链接集合可能已经不同。
+ */
+async function loadStoreVersions(token, fresh) {
+  const links = [...new Set(storeState.items.map((item) => item.url).filter(Boolean))];
+  if (!links.length) {
+    return;
+  }
+  let answer = null;
+  try {
+    answer = await bridge.storeVersions(links, fresh === true);
+  } catch (error) {
+    answer = { ok: false, error: String((error && error.message) || error) };
+  }
+  if (token !== storeState.token) {
+    return;
+  }
+  const bag = (answer && answer.versions) || {};
+  for (const [link, result] of Object.entries(bag)) {
+    storeState.versions.set(link, {
+      version: String((result && result.version) || ''),
+      error: String((result && result.error) || '')
+    });
+  }
+  paintStore();
+}
+
+/**
+ * Fetch the catalogue, and the versions behind it, from the cloud.
+ *
+ * <p>Always. There used to be a `loaded` flag that turned every visit after the first into a repaint
+ * of whatever the previous visit saw — so a plugin published an hour ago stayed invisible, and a
+ * version that had just been bumped kept its old number until the launcher restarted. A store is a
+ * window onto something other people change; caching it is caching somebody else's work.
+ *
+ * <p>`force` now means "this is a fresh visit or an explicit refresh": the host drops its version
+ * cache for the pass as well, instead of answering from a tag it read ten minutes ago.
+ *
+ * 从云端取目录，以及目录背后的版本。
+ *
+ * <p>每次都取。原来有一个 `loaded` 标记，把首次之后的每一次访问都变成"重画上一次看到的东西"——于是
+ * 一小时前发布的插件仍然看不见，刚被升过的版本一直到启动器重启都还显示旧号。商店是别人在改的东西的
+ * 一扇窗，缓存它就是缓存别人的工作。
+ *
+ * <p>`force` 现在的意思是"这是一次新的访问或一次明确的刷新"：宿主在这一轮里连自己的版本缓存都不用，
+ * 而不是拿十分钟前读到的 tag 来回答。
+ */
+async function loadStore(force) {
   const token = ++storeState.token;
+  const fresh = force !== false;
   storeState.status = 'loading';
   storeState.error = '';
   storeState.detail = '';
@@ -2081,8 +3099,10 @@ async function loadStore(force) {
   if (answer && answer.ok === true) {
     storeState.status = 'list';
     storeState.items = Array.isArray(answer.items) ? answer.items : [];
+    storeState.versions = new Map();
     storeState.loaded = true;
     paintStore();
+    void loadStoreVersions(token, fresh);
     return;
   }
 
@@ -2102,9 +3122,24 @@ async function loadStore(force) {
   paintStore();
 }
 
-function openStore() {
+/**
+ * Open the store: read what is installed, then read the cloud.
+ *
+ * <p>The plugin list first, because the cards' "installed" marks are derived from it. Doing it in the
+ * other order would paint a page whose marks are one uninstall out of date — which is exactly the bug
+ * this replaced: a plugin deleted a moment ago still read "已安装".
+ *
+ * 打开商店：先读装了什么，再读云端。
+ *
+ * <p>先读插件列表，因为卡片上的"已安装"是从它算出来的。反过来做，画出来的那页标记就落后一次卸载——
+ * 那正是这次修掉的毛病：刚删掉的插件仍然显示"已安装"。
+ */
+async function openStore() {
   switchView('store');
-  void loadStore(false);
+  storeState.status = 'loading';
+  paintStore();
+  await loadPlugins();
+  await loadStore(true);
 }
 
 /**
@@ -2119,29 +3154,96 @@ function openStore() {
  * <p>刻意不弹确认卡片：在一张已经写着名字、版本和简介的卡片上按下"安装"，本身就是确认。基于文件的
  * 那条路要确认的是"即将装进去的是什么"，而这里用户正看着它。
  */
-async function installFromStore(item) {
+/**
+ * Remove the plugin behind a store card.
+ *
+ * <p>The card knows an entry class, the plugin folder knows an id — so the id is looked up rather
+ * than carried on the card. That lookup is also the guard: if the list moved between the paint and
+ * the click (removed in another window, or the same plugin under a different id), there is nothing to
+ * remove and re-reading is the honest answer.
+ *
+ * 删掉商店卡片背后的那个插件。
+ *
+ * <p>卡片知道的是入口类，插件目录知道的是 id——所以 id 是查出来的，不是卡片带过来的。这一次查询同时
+ * 就是守卫：如果绘制与点击之间列表变了（在别处删掉了，或者同一个插件换了 id），那就没有东西可删，
+ * 重读一次是诚实的回答。
+ *
+ * @param {object} item
+ * @returns {Promise<void>}
+ */
+async function removeFromStore(item) {
   if (storeState.installingId) {
     return;
   }
-  storeState.installingId = item.id;
+  const plugin = item.entry ? installedEntries().get(item.entry) : null;
+  if (!plugin) {
+    await loadPlugins();
+    paintStore();
+    return;
+  }
+  // The same modal the plugins page uses, because it is the same act: this deletes files from the
+  // user's plugin folder, and a store card is not a place to do that without asking.
+  // 与插件页那个弹窗同一个，因为那是同一件事：它会从用户的插件目录里删文件，商店卡片不是一个可以不问
+  // 就做这件事的地方。
+  const removed = await removePlugin(plugin.id);
+  if (!removed) {
+    return;
+  }
   paintStore();
+  toast(refs.toasts, { level: 'success', text: t('store.removed', plugin.name) });
+}
+
+async function installFromStore(item, kind) {
+  if (storeState.installingId) {
+    return;
+  }
+  // "Update" is the install path, deliberately. There is one jar per plugin folder and the importer
+  // replaces it whichever way the version moved, so an update that took a different route would be a
+  // second way to write the same folder — and the two would drift.
+  // "更新"就是安装那条路，有意如此。一个插件目录只有一个 jar，导入器不管版本往哪走都会替换它；所以
+  // 更新若走另一条路，就是第二个写同一个目录的方式，而两者必然越走越远。
+  storeState.installingId = item.id;
+  // The author line and the button give way to the bar in the same 220 ms the rest of this page
+  // uses; the card's height is decided by the foot either way, so nothing around it moves.
+  // 作者行与按钮让位给进度条，用这一页别处统一的 220 毫秒；无论哪一层，卡片高度都由那一行决定，所以
+  // 周围没有任何东西移动。
+  armStoreProgress(item.id);
+
   let result = null;
   try {
     result = await bridge.storeInstall(item.url);
   } catch (error) {
     result = { ok: false, error: String((error && error.message) || error) };
   }
-  storeState.installingId = '';
+
   if (result && result.ok) {
-    storeState.installed.add(item.id);
-    paintStore();
-    toast(refs.toasts, { level: 'success', text: t('store.installed', item.name) });
-    // The grid behind this page is stale now; reloading it here means going back shows the plugin
-    // that was just installed rather than the list from before.
-    // 后面那张网格此刻已经过期；在这里重载它，返回时看到的就是刚装上的插件，而不是之前那份列表。
+    // Hold the bar at 100% long enough to read, then hand the foot back. The "installed" mark comes
+    // from the plugin list, so that is re-read before anything is painted.
+    // 让进度条在 100% 停足够读一眼，再把那一行还回去。"已安装"来自插件列表，所以画之前先重读它。
+    const progress = storeState.progress;
+    if (progress) {
+      progress.phase = 'done';
+      progress.received = progress.total || progress.received;
+      progress.speed = 0;
+      paintStoreProgress();
+    }
+    await new Promise((resolve) => window.setTimeout(resolve, STORE_PROGRESS.hold));
     await loadPlugins();
+    await endStoreProgress();
+    storeState.installingId = '';
+    paintStore();
+    toast(refs.toasts, {
+      level: 'success',
+      text: t(kind === 'update' ? 'store.updated' : 'store.installed', item.name)
+    });
     return;
   }
+
+  // Failure: same way back, with the numbers left where they stopped so the toast has something to
+  // refer to, then the ordinary error sentence.
+  // 失败：同样原路返回，数字停在它们停下的地方，好让 toast 有个参照，然后照常报那句话。
+  await endStoreProgress();
+  storeState.installingId = '';
   paintStore();
   // Same mapping the file path uses: "not a jar", "too large" and "no descriptor" already have
   // sentences, and a store download fails in exactly those ways once the bytes are on disk.
@@ -2246,6 +3348,18 @@ function installDragHandlers() {
       }
       void importPlugin(filePath);
     },
+    // Kept separate from `pathForFile` on purpose: that one answers "can this be read at all", this
+    // one answers "what is it", and only the second decides which page accepts the drop.
+    // 与 `pathForFile` 分开是故意的：那个回答"这份文件读得到吗"，这个回答"它是什么"，
+    // 而只有后者决定哪一页接受这次投放。
+    fileKind: (file) => {
+      const name = String((file && file.name) || '');
+      const media = mediaKindOfFile(name);
+      if (media) {
+        return media;
+      }
+      return /\.jar$/i.test(name) ? 'plugin' : 'plugin';
+    },
     notify: (kind) => {
       if (kind === 'multiple') {
         toast(refs.toasts, { level: 'info', text: t('plugin.oneAtATime') });
@@ -2335,6 +3449,14 @@ function clientNames(clients) {
 }
 
 
+/**
+ * Remove an installed plugin, after asking.
+ *
+ * @param {string} id
+ * @returns {Promise<boolean>} whether the plugin is now gone — false when the modal was dismissed or
+ *          the host refused, which is what the store needs to know before repainting a card as
+ *          "install" again.
+ */
 async function removePlugin(id) {
   const plugin = state.plugins.find((item) => item.id === id);
   const answer = await openModal({
@@ -2345,17 +3467,26 @@ async function removePlugin(id) {
     tone: 'danger'
   });
   if (!answer) {
-    return;
+    return false;
   }
   const result = await bridge.removePlugin(id);
   if (!result || !result.ok) {
     toast(refs.toasts, { level: 'error', text: t('toast.pluginRemoveFailed', (result && result.error) || '') });
-    return;
+    return false;
   }
   if (state.selectedPlugin === id) {
     state.selectedPlugin = '';
   }
   await loadPlugins();
+  // The replays plugin is gone, so the switch that folds its two tabs is gone with it — and a switch
+  // nobody can reach must not keep two pages folded away. Re-read: with no descriptor there is no
+  // field, and the two tabs come back.
+  // 回放插件没了，折叠它那两个分段的开关也一起没了——够不着的开关不该继续把两页收着。重读一次：没有
+  // 描述符就没有这个字段，两个分段自己会回来。
+  if (id === REPLAY_PLUGIN_ID) {
+    void loadReplayTabs();
+  }
+  return true;
 }
 
 async function loadSettings() {
@@ -2381,6 +3512,9 @@ function paintSettings() {
   const mod = snapshot.mod;
   settingsView.renderAppSettings(refs.appSettingsBody, {
     logLines: snapshot.injector.logLines,
+    // Absent from an older settings file reads as off, which is the default this switch shipped with.
+    // 旧设置文件里没有这一项时读成关，也就是这颗开关发布时的默认值。
+    showLogTab: snapshot.injector.showLogTab === true,
     launchOnStartup: snapshot.injector.launchOnStartup === true,
     autoUpdateCheck: snapshot.injector.autoUpdateCheck !== false,
     useMirrorCheck: snapshot.injector.useMirrorCheck === true,
@@ -2389,27 +3523,68 @@ function paintSettings() {
     // 状态显示默认是开的，所以"文件里没有这一项"必须读成开——用 `=== true` 会让每一个已装用户第一
     // 次打开这个页面时看到它自己关掉了。
     discordPresence: snapshot.injector.discordPresence !== false,
+    mcpEnabled: snapshot.injector.mcpEnabled === true,
+    mcpAddress: snapshot.injector.mcpAddress || '127.0.0.1',
+    mcpPort: Number(snapshot.injector.mcpPort) || 39273,
     theme: snapshot.injector.theme || { mode: theme.mode },
     modPath: mod.path,
     version: state.version || snapshot.injector.version || '',
     autoInject: snapshot.injector.autoInject === true,
     autoInjectDelaySec: snapshot.injector.autoInjectDelaySec,
     appLanguage: snapshot.injector.appLanguage || 'auto',
-    // Absent from an older settings file reads as the default the launcher used to have — hiding to
-    // the tray — so an unchanged install sees its own behaviour, not a silent switch to quitting.
-    // 旧设置文件里没有这一项时读成启动器原本就有的默认行为——藏到托盘——于是没有改过设置的用户看到
-    // 的是自己熟悉的行为，而不是悄悄变成退出。
-    closeAction: snapshot.injector.closeAction === 'quit' ? 'quit' : 'tray',
+    // Missing/invalid values follow the current default: quit. Only the explicit stored tray choice
+    // selects the tray behaviour.
+    closeAction: snapshot.injector.closeAction === 'tray' ? 'tray' : 'quit',
     locales: locales()
   }, {
     onLanguage: (code) => {
-      // Changing language reloads the whole page: this screen's DOM was all drawn at startup from the old dictionary,
-      // and patching parts of it easily misses some
-      // 换语言要整页重载：这一屏的 DOM 全是启动时按旧字典画的，局部替换容易漏
-      void saveAppSetting({ appLanguage: code }).then(() => location.reload());
+      // No reload. A full `location.reload()` goes through a navigation frame, and this window is
+      // created with `with_transparent(true)` — that frame is the desktop showing through, which is
+      // the flash. Everything below is in-document, so nothing ever becomes empty.
+      //
+      // `switchView` re-renders the view it is given (log, plugins, plugin-detail, settings, about),
+      // so re-entering the current view is exactly the repaint we need; `applyStatic` covers the
+      // static nodes and `document.title`. The store page is the one view `switchView` does not own,
+      // so it is called directly.
+      //
+      // 不重载。`location.reload()` 会经过一次导航帧，而这个窗口是 `with_transparent(true)` 建的 ——
+      // 那一帧就是桌面透出来，也就是看到的那下闪。下面全是文档内操作，页面不会有变空的一刻。
+      //
+      // `switchView` 会重绘它收到的那个视图（log / plugins / plugin-detail / settings / about），
+      // 所以重新进入当前视图正好就是需要的重绘；静态节点和 document.title 归 `applyStatic`。
+      // 商店页是 switchView 不管的那一个，单独调。
+      void saveAppSetting({ appLanguage: code }).then(async () => {
+        await initI18n(code);
+        applyStatic();
+        // 关于页和那个 About 标签是硬编码的两套文案，走 `data-about` 而不是 `data-i18n` ——
+        // `applyStatic` 不会碰它们。`renderAbout` 只改 textContent，不在关于页上调用也安全。
+        renderAbout();
+        if (state.view === 'store') {
+          // Repaint, do not re-open. A language switch is not a reason to ask the cloud again — the
+          // catalogue and the tags are the same data, only the words around them change.
+          // 重画，不要重新打开。换语言不是再问一次云端的理由——目录和标签是同一份数据，变的只是周围的字。
+          paintStore();
+        } else {
+          switchView(state.view);
+        }
+      });
     },
     onLogLines: (value) => {
       void saveAppSetting({ logLines: Number(value) });
+    },
+    onShowLogTab: (on) => {
+      // Applied only once the write has landed, for the reason the replay pair gives: a switch that
+      // moves a segment has to describe the file, not the click. A refused write leaves the bar alone
+      // and the row is redrawn from the value that survived.
+      // 写完才应用，理由与回放那一对相同：会挪动分段的开关必须描述文件，而不是描述那次点击。写入被拒
+      // 时栏里不动，那一行按存活下来的值重画。
+      void saveAppSetting({ showLogTab: on === true }).then((saved) => {
+        if (!saved) {
+          paintSettings();
+          return;
+        }
+        void applyLogTab(on === true, true);
+      });
     },
     onLaunchOnStartup: (on) => {
       void saveAppSetting({ launchOnStartup: on === true });
@@ -2433,6 +3608,22 @@ function paintSettings() {
     onDiscordPresence: (on) => {
       void saveAppSetting({ discordPresence: on === true });
     },
+    onMcpEnabled: (on) => {
+      void saveAppSetting({ mcpEnabled: on === true }).then((saved) => {
+        // Keep the live node in place after a successful write: replacing it here destroyed the
+        // switch mid-transition, which is why this one switch snapped while every other switch slid.
+        // Only a failed write repaints so the control reflects the value that survived on disk.
+        if (!saved) {
+          paintSettings();
+        }
+      });
+    },
+    onMcpAddress: (address) => {
+      void saveAppSetting({ mcpAddress: address });
+    },
+    onMcpPort: (port) => {
+      void saveAppSetting({ mcpPort: Number(port) });
+    },
 
     onCheckUpdate: (button) => runUpdateCheck(button),
     onAutoInject: (on) => {
@@ -2444,16 +3635,14 @@ function paintSettings() {
     onTheme: (mode) => {
       void applyThemeMode(mode);
     },
-    onRelocate: () => {
-      void relocateModConfig();
-    },
     onOpenFolder: (which) => {
       bridge.openFolder(which === 'mod' ? 'mod' : 'logs');
     },
     onUninstall: async () => {
       const answer = await openModal({
         title: t('uninstall.confirmTitle'),
-        body: t('uninstall.confirmBody'),
+        // 提权与重启删除都要先说清楚，别让 UAC 突然弹出来。
+        body: t('uninstall.confirmBody') + ' ' + t('uninstall.adminNote'),
         okText: t('uninstall.confirmAction'),
         cancelText: t('uninstall.cancel'),
         tone: 'danger',
@@ -2501,11 +3690,23 @@ async function saveAppSetting(patch) {
       toast(refs.toasts, { level: 'error', text: t('toast.startupRegisterFailed', next.startupError) });
       paintSettings();
     }
+    if (next.mcp && next.mcp.enabled === true && next.mcp.running !== true) {
+      toast(refs.toasts, {
+        level: 'error',
+        text: t('toast.mcpStartFailed', (next.mcp && next.mcp.error) || '')
+      });
+    }
     // Auto inject was just turned on/off, or the wait time changed: reschedule the countdown right away
     // 刚打开/关掉自动注入、或者改了等待时长，立刻按新设置重排倒计时
     maybeScheduleAutoInject();
+    // Callers that reach outside this page (the log segment on the bar) act on this: applying a state
+    // the file refused would put the screen and the disk out of step until the next launch.
+    // 伸到页面之外的那些调用方看这个返回值：把一个文件拒绝的状态应用上去，屏幕和磁盘就会一直到下次
+    // 启动为止都不一致。
+    return true;
   } catch (error) {
     toast(refs.toasts, { level: 'error', text: t('toast.appSaveFailed', error.message) });
+    return false;
   }
 }
 
@@ -2920,6 +4121,32 @@ function setWindowDimmed(dim) {
   });
 }
 
+/**
+ * Reveal the BridgeTap config file in Explorer.
+ *
+ * <p>`open-folder` answers `{ok, code}`: `missing` means the file is gone and its folder was opened
+ * instead, which is worth a sentence — the button did something, just not what was asked.
+ *
+ * 在资源管理器里选中 BridgeTap 的配置文件。
+ *
+ * <p>`open-folder` 回 `{ok, code}`：`missing` 表示文件不在了、已改为打开它所在的目录，这值得说一句
+ * ——按钮做了事，只是不是被要求的那件。
+ */
+async function openModConfigFile() {
+  try {
+    const result = await bridge.openFolder('mod');
+    if (!result || result.ok !== false) {
+      return;
+    }
+    toast(refs.toasts, {
+      level: result.code === 'missing' ? 'info' : 'error',
+      text: t(result.code === 'missing' ? 'toast.modFileMissing' : 'toast.openFolderFailed', result.code || '')
+    });
+  } catch (error) {
+    toast(refs.toasts, { level: 'error', text: t('toast.openFolderFailed', error.message) });
+  }
+}
+
 async function relocateModConfig(options = {}) {
   const quiet = options.quiet === true;
   const target = currentModTarget();
@@ -2934,6 +4161,15 @@ async function relocateModConfig(options = {}) {
       }
       if (state.view === 'settings') {
         paintSettings();
+      } else if (state.view === 'plugin-detail') {
+        // The row that started this lives on the plugin's own page now, and the config it points at
+        // just changed underneath it: re-read rather than leave the page showing the old file's rows.
+        // 发起这件事的那一行现在在插件自己的页面上，而它指向的配置刚刚在下面换了：重新读一遍，而不是
+        // 让页面继续显示旧文件的那几行。
+        const plugin = state.plugins.find((item) => item.id === state.selectedPlugin);
+        if (plugin) {
+          void paintPluginConfig(plugin);
+        }
       }
     }
     if (quiet) {
@@ -3196,6 +4432,11 @@ function bindChrome() {
   refs.btnStoreRefresh.addEventListener('click', () => {
     void loadStore(true);
   });
+  // Subscribed once, for the life of the page: the bytes of an install arrive as events, because the
+  // reply to `storeInstall` only lands when the jar is already on disk.
+  // 只订阅一次，与页面同寿命：一次安装的字节是以事件到达的，因为 `storeInstall` 的应答要等 jar
+  // 已经落盘才回来。
+  bridge.onStoreProgress(onStoreProgress);
 
   installDragHandlers();
   refs.btnExportLog.addEventListener('click', async () => {
@@ -3373,6 +4614,12 @@ async function boot() {
     // 这次探测是优化，不是必需：boot 末尾会拿它本来就要取的设置再试一次。
   }
   bindChrome();
+  // Where each card list ends is a scroll-position question, and the answer is needed before the
+  // first grid is painted — the empty state that is on screen right now is a list that never
+  // overflows, and it should not carry a faded bottom edge while it waits for the scan.
+  // 每个卡片列表到哪儿结束，是滚动位置的问题，而这个答案在第一张网格画出来之前就要有——此刻在屏幕上的
+  // 空状态正是一个没有超出的列表，它在等着扫描结果的时候不该挂着一条淡掉的下缘。
+  startScrollFade();
   bridge.onEvent(handleEvent);
   bridge.update.onAvailable((update) => showUpdate(update));
   refs.updCancel.addEventListener('click', () => {
@@ -3432,8 +4679,23 @@ async function boot() {
     state.version = snapshot.injector && snapshot.injector.version;
   }
 
+  // Which tabs exist has to be settled before the first page is chosen: a hash can point at a page
+  // whose tab is folded away, and that page would open with no tab lit and no way back to it.
+  // 有哪些分段必须在选第一页之前定下来：hash 可能指向一个分段已被收起页，那样打开后没有任何分段亮着，
+  // 也再回不去。
+  await loadReplayTabs();
+  await loadLogTab();
+
   const initialView = location.hash.replace('#', '');
-  if (initialView === 'log' || initialView === 'plugins' || initialView === 'settings' || initialView === 'about'
+  const tabFolded = !state.replayTabs && (initialView === 'replays' || initialView === 'islands');
+  const logFolded = !state.logTab && initialView === 'log';
+  if (logFolded) {
+    // The log page's neighbours are the devices page — that is the tab to its left.
+    // 日志页的邻居是设备页——那是它左边的那个分段。
+    switchView('devices');
+  } else if (tabFolded) {
+    switchView('plugins');
+  } else if (initialView === 'log' || initialView === 'plugins' || initialView === 'settings' || initialView === 'about'
     || initialView === 'replays' || initialView === 'islands') {
     switchView(initialView);
   } else if (initialView === 'store') {
