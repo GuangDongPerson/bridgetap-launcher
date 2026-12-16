@@ -12,8 +12,8 @@
 
 软件实例截图：
 
-<img width="1182" height="762" alt="55cb80f8-be0c-4c5f-ab4c-5dcf8e4a4bba" src="https://github.com/user-attachments/assets/b2b26763-d54f-407d-b2f6-660dcce06f13" />
-<img width="1182" height="762" alt="3911b37a-1126-4ed1-b9b6-23d14f74e7a8" src="https://github.com/user-attachments/assets/41f22bcf-53e6-414e-bd8f-bffd13c45b43" />
+<img width="918.75" height="604.5" alt="QQ_2026-12-16_10-50-00" src="https://github.com/user-attachments/assets/d6bdb26c-1206-4a48-b1be-2be2058a189e" />
+<img width="918.75" height="604.5" alt="QQ_2026-12-16_10-51-18" src="https://github.com/user-attachments/assets/b59f61bb-cb8a-4120-8387-e2aa058202e9" />
 
 [下载最新版本](https://github.com/GuangDongPerson/bridgetap-launcher/releases/latest) · [所有版本](https://github.com/GuangDongPerson/bridgetap-launcher/releases) · [更新日志](CHANGELOG.md) · [报告问题](https://github.com/GuangDongPerson/bridgetap-launcher/issues)
 
