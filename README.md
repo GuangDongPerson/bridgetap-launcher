@@ -12,8 +12,8 @@ An Application for custom plugins loading to **Minecraft 1.8.9** (*Badlion Optif
 
 Application screenshots :
 
-<img width="1182" height="762" alt="784042c93e2ff2123bd23be8b54d0034" src="https://github.com/user-attachments/assets/9defb444-bc22-47bd-a11a-80cc23d4262b" />
-<img width="1182" height="762" alt="ebbe893f897ab0ec0598829cdb4dd076" src="https://github.com/user-attachments/assets/ec528b78-46f3-42d8-a3a7-07441e5f9d9d" />
+<img width="918.75" height="604.5" alt="QQ_2026-12-16_10-50-00" src="https://github.com/user-attachments/assets/35fa448f-adff-43df-ae5e-fe342d48e5fb" />
+<img width="918.75" height="604.5" alt="QQ_2026-12-16_10-50-00" src="https://github.com/user-attachments/assets/4e3ea92c-1c57-4f4e-b1ee-4b3740714334" />
 
 [Download the latest version](https://github.com/GuangDongPerson/bridgetap-launcher/releases/latest) · [All releases](https://github.com/GuangDongPerson/bridgetap-launcher/releases) · [Changelog](CHANGELOG.md) · [Report bugs](https://github.com/GuangDongPerson/bridgetap-launcher/issues)
 
